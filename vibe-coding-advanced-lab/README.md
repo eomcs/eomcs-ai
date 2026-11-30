@@ -717,6 +717,7 @@ description: Django 프로젝트에 새 기능을 추가할 때 사용한다. �
 - [ ] (12장) 최종 프로젝트를 24시간 실행할 배포 서비스의 최신 조건(디스크 보존, 상시 실행, 외부 접속 허용 범위, 컨테이너 지원) 확인
 - [ ] 학습자 PC에서 `uv python install 3.15`로 Python 3.15를 쓸 수 있는지 확인 (실습실 네트워크에서 uv의 파이썬 내려받기가 막혀 있지 않은지 포함)
 - [ ] DB Browser for SQLite(또는 VS Code SQLite 확장) 설치 확인
+- [ ] (10장) 학습자 PC에 Node.js 20 이상(LTS) 설치와 `node -v`·`npx -v` 확인 — Playwright MCP 실행용. 실습실 네트워크에서 npm 저장소(`registry.npmjs.org`)와 Playwright의 브라우저 내려받기가 막혀 있지 않은지 포함
 - [ ] 학습자의 기본 과정 결과물 GitHub 저장소 확인 (기본 과정 미수료자는 사전 보충 자료 안내)
 
 ### D. 운영 시 유의 사항
