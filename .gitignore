@@ -626,3 +626,5 @@ gradle-app.setting
 *.hprof
 
 # End of https://www.toptal.com/developers/gitignore/api/java,python,node,visualstudiocode,eclipse,intellij+all,maven,gradle,macos,windows,linux
+# 교재 검토 의견 파일
+review.md
