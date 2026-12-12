@@ -34,15 +34,15 @@
 
 기존 LLM에 데이터와 도구를 연결하여 챗봇·RAG·에이전트 서비스를 개발하고 배포하는 수준
 
-1. **파이썬 기초** — 문법, 자료구조, 함수, 클래스, 예외, 파일 입출력, 모듈/패키지, 가상환경
-2. **개발 도구** — 터미널(CLI), VS Code, Git/GitHub 심화, Jupyter Notebook
-3. **파이썬 중급** — 컴프리헨션, 제너레이터, 데코레이터, 타입 힌트, 테스트(pytest), 비동기(asyncio), 패키지 배포
+1. **[파이썬 기초](python-basic-lab/README.md)** — 문법, 자료구조, 함수, 클래스, 예외, 파일 입출력, 모듈/패키지, 가상환경
+2. **[개발 도구](devtools-lab/README.md)** — 터미널(CLI), VS Code, Git/GitHub 심화, Jupyter Notebook
+3. **[파이썬 심화](python-advanced-lab/README.md)** — 컴프리헨션, 제너레이터, 데코레이터, 타입 힌트, 테스트(pytest), 비동기(asyncio), 패키지 배포
 4. **자료구조·알고리즘** — 코딩 테스트 대비(배열, 해시, 스택/큐, 트리, 그래프, DP), 시간 복잡도
 5. **데이터 처리 기초** — JSON/CSV 다루기, pandas 기초, SQL 기초, 웹 크롤링/API 활용
-6. **웹·API 기초** — 클라이언트/서버 구조, HTTP 요청·응답(메서드, 상태 코드, 헤더, JSON 본문), REST API 개념, API 키·토큰 인증, 환경 변수로 키 관리, requests/httpx로 호출 실습
-7. **LLM 기본 이해** — 머신러닝 개념 입문(학습·일반화), 토큰·컨텍스트·임베딩, 주요 모델·API 비교, 비용·한계 이해
-8. **프롬프트 엔지니어링** — 프롬프트 설계 패턴, 구조화 출력(JSON), Few-shot, Chain-of-Thought
-9. **LLM API 활용** — OpenAI/Anthropic 등 API 호출, 스트리밍, 함수 호출(Tool Use), 멀티모달 입력, 작은 평가셋(질문·기대 답변 10~20개) 만들기
+6. **[웹·API 기초](web-api-lab/README.md)** — 클라이언트/서버 구조, HTTP 요청·응답(메서드, 상태 코드, 헤더, JSON 본문), REST API 개념, API 키·토큰 인증, 환경 변수로 키 관리, requests/httpx로 호출 실습
+7. **[LLM 기본 이해](llm-basic-lab/README.md)** — 머신러닝 개념 입문(학습·일반화), 토큰·컨텍스트·임베딩, 주요 모델·API 비교, 비용·한계 이해
+8. **[프롬프트 엔지니어링 기초](prompt-engineering-basic-lab/README.md) 및 [심화](prompt-engineering-lab/README.md)** — 프롬프트 설계 패턴, 구조화 출력(JSON), Few-shot, Chain-of-Thought
+9. **[LLM API 활용](llm-api-lab/README.md)** — OpenAI/Anthropic 등 API 호출, 스트리밍, 함수 호출(Tool Use), 멀티모달 입력, 작은 평가셋(질문·기대 답변 10~20개) 만들기
 10. **RAG** — 임베딩, 청킹, 벡터 DB(Chroma/pgvector 등), 하이브리드 검색·리랭킹, 평가셋으로 RAG 적용 전후 품질·비용·응답 시간 비교
 11. **에이전트 개발** — LangChain/LangGraph, MCP, 도구 연동, 멀티 에이전트, 메모리 관리, 평가셋으로 도구·단계 추가 시 품질·비용·응답 시간 비교, 작업 시나리오별 성공 기준, 도구 호출·실행 결과 검증
 12. **LLM 평가(Evals) 심화** — 평가 데이터셋 체계적 구축, LLM-as-a-judge, RAG 평가(RAGAS 등), 회귀 테스트 자동화
