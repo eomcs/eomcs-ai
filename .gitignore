@@ -628,3 +628,6 @@ gradle-app.setting
 # End of https://www.toptal.com/developers/gitignore/api/java,python,node,visualstudiocode,eclipse,intellij+all,maven,gradle,macos,windows,linux
 # 교재 검토 의견 파일
 review.md
+
+# 교재 실습 폴더(교재 코드를 만들고 시험한 작업 사본)
+llm-api-lab/ch06-lab/
