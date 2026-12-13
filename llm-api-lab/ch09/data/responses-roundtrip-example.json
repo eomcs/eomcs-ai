@@ -1,8 +1,21 @@
 {
- "_note": "교재 제공 예시(9장). OpenAI Responses API 문서의 모양을 따라 교재가 지어낸 요청·응답이다. 실제 호출에서 나온 값이 아니다. ID, 토큰 수, 암호화된 사고 내용, 모델의 답 모두 지어낸 것이다. 이 파일로 확인할 수 있는 것은 요청의 형식과 호출 ID의 연결까지다.",
+ "_note": "교재 제공 예시(9장). OpenAI Responses API 문서의 모양을 따라 교재가 지어낸 요청·응답이다. 실제 호출에서 나온 값이 아니다. ID, 토큰 수, 암호화된 사고 내용, 모델의 답 모두 지어낸 것이다. 이 파일로 확인할 수 있는 것은 요청의 형식과 호출 ID의 연결까지다. 규정집과 규칙은 최상위 instructions가 아니라 input의 첫 developer 메시지로 보낸다(9장 4-8).",
  "first_request": {
   "model": "gpt-6-luna",
-  "instructions": "(규정집과 도우미 v6의 규칙. 3만 6천 글자라 줄였다)",
+  "input": [
+   {
+    "role": "developer",
+    "content": "(규정집과 도우미 v6의 규칙. 3만 6천 글자라 줄였다. 어댑터가 언제나 맨 앞에 붙인다)"
+   },
+   {
+    "role": "user",
+    "content": "주문번호 20261203-1188 언제 도착해요?"
+   },
+   {
+    "role": "developer",
+    "content": "[앱 알림] 오늘은 2026-12-09(수)이다. 이번 주는 2026-12-07(월)부터, 지난주는 2026-11-30(월)~2026-12-06(일)이다. 고객은 로그인했다."
+   }
+  ],
   "tools": [
    {
     "type": "function",
@@ -25,6 +38,7 @@
     "strict": true
    }
   ],
+  "tool_choice": "auto",
   "max_output_tokens": 2048,
   "reasoning": {
    "effort": "low"
@@ -32,17 +46,6 @@
   "store": false,
   "include": [
    "reasoning.encrypted_content"
-  ],
-  "tool_choice": "auto",
-  "input": [
-   {
-    "role": "user",
-    "content": "주문번호 20261203-1188 언제 도착해요?"
-   },
-   {
-    "role": "developer",
-    "content": "[앱 알림] 오늘은 2026-12-09(수)이다. 이번 주는 2026-12-07(월)부터, 지난주는 2026-11-30(월)~2026-12-06(일)이다. 고객은 로그인했다."
-   }
   ]
  },
  "first_response": {
@@ -85,39 +88,11 @@
  },
  "second_request": {
   "model": "gpt-6-luna",
-  "instructions": "(규정집과 도우미 v6의 규칙. 3만 6천 글자라 줄였다)",
-  "tools": [
-   {
-    "type": "function",
-    "name": "get_order",
-    "description": "(5장 3-3의 ORDER_TOOL 설명. 길어서 줄였다)",
-    "parameters": {
-     "additionalProperties": false,
-     "properties": {
-      "order_id": {
-       "description": "주문번호. 숫자 8자리, 하이픈, 숫자 4자리. 예: 20261203-1188",
-       "pattern": "^\\d{8}-\\d{4}$",
-       "type": "string"
-      }
-     },
-     "required": [
-      "order_id"
-     ],
-     "type": "object"
-    },
-    "strict": true
-   }
-  ],
-  "max_output_tokens": 2048,
-  "reasoning": {
-   "effort": "low"
-  },
-  "store": false,
-  "include": [
-   "reasoning.encrypted_content"
-  ],
-  "tool_choice": "auto",
   "input": [
+   {
+    "role": "developer",
+    "content": "(규정집과 도우미 v6의 규칙. 3만 6천 글자라 줄였다. 어댑터가 언제나 맨 앞에 붙인다)"
+   },
    {
     "role": "user",
     "content": "주문번호 20261203-1188 언제 도착해요?"
@@ -145,6 +120,37 @@
     "call_id": "call_7Hq2LmXk9Rv4",
     "output": "{\"order_id\": \"20261203-1188\", \"status\": \"배송 준비 중\", \"ordered_on\": \"2026-12-03\", \"items\": [{\"name\": \"겨울 패딩 점퍼\", \"option\": \"블랙/L\", \"quantity\": 1, \"unit_price\": 89000}], \"item_total\": 89000, \"shipping_fee\": 0, \"order_total\": 89000, \"shipment\": null}"
    }
+  ],
+  "tools": [
+   {
+    "type": "function",
+    "name": "get_order",
+    "description": "(5장 3-3의 ORDER_TOOL 설명. 길어서 줄였다)",
+    "parameters": {
+     "additionalProperties": false,
+     "properties": {
+      "order_id": {
+       "description": "주문번호. 숫자 8자리, 하이픈, 숫자 4자리. 예: 20261203-1188",
+       "pattern": "^\\d{8}-\\d{4}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "order_id"
+     ],
+     "type": "object"
+    },
+    "strict": true
+   }
+  ],
+  "tool_choice": "auto",
+  "max_output_tokens": 2048,
+  "reasoning": {
+   "effort": "low"
+  },
+  "store": false,
+  "include": [
+   "reasoning.encrypted_content"
   ]
  },
  "second_response": {
