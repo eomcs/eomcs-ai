@@ -1,0 +1,187 @@
+{
+ "_note": "교재 제공 예시(9장). OpenAI Responses API 문서의 모양을 따라 교재가 지어낸 요청·응답이다. 실제 호출에서 나온 값이 아니다. ID, 토큰 수, 암호화된 사고 내용, 모델의 답 모두 지어낸 것이다. 이 파일로 확인할 수 있는 것은 요청의 형식과 호출 ID의 연결까지다.",
+ "first_request": {
+  "model": "gpt-6-luna",
+  "instructions": "(규정집과 도우미 v6의 규칙. 3만 6천 글자라 줄였다)",
+  "tools": [
+   {
+    "type": "function",
+    "name": "get_order",
+    "description": "(5장 3-3의 ORDER_TOOL 설명. 길어서 줄였다)",
+    "parameters": {
+     "additionalProperties": false,
+     "properties": {
+      "order_id": {
+       "description": "주문번호. 숫자 8자리, 하이픈, 숫자 4자리. 예: 20261203-1188",
+       "pattern": "^\\d{8}-\\d{4}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "order_id"
+     ],
+     "type": "object"
+    },
+    "strict": true
+   }
+  ],
+  "max_output_tokens": 2048,
+  "reasoning": {
+   "effort": "low"
+  },
+  "store": false,
+  "include": [
+   "reasoning.encrypted_content"
+  ],
+  "tool_choice": "auto",
+  "input": [
+   {
+    "role": "user",
+    "content": "주문번호 20261203-1188 언제 도착해요?"
+   },
+   {
+    "role": "developer",
+    "content": "[앱 알림] 오늘은 2026-12-09(수)이다. 이번 주는 2026-12-07(월)부터, 지난주는 2026-11-30(월)~2026-12-06(일)이다. 고객은 로그인했다."
+   }
+  ]
+ },
+ "first_response": {
+  "id": "resp_0a9c1e7b2f4d6a8c",
+  "object": "response",
+  "created_at": 1796786400,
+  "status": "completed",
+  "error": null,
+  "incomplete_details": null,
+  "model": "gpt-6-luna",
+  "output": [
+   {
+    "id": "rs_0a9c1e7b2f4d6a8c01",
+    "type": "reasoning",
+    "summary": [],
+    "encrypted_content": "gAAAAAB_교재가_지어낸_값이다_실제로는_수천_글자의_암호문이_온다"
+   },
+   {
+    "id": "fc_0a9c1e7b2f4d6a8c02",
+    "type": "function_call",
+    "status": "completed",
+    "call_id": "call_7Hq2LmXk9Rv4",
+    "name": "get_order",
+    "arguments": "{\"order_id\":\"20261203-1188\"}"
+   }
+  ],
+  "store": false,
+  "usage": {
+   "input_tokens": 24861,
+   "input_tokens_details": {
+    "cached_tokens": 0,
+    "cache_write_tokens": 24576
+   },
+   "output_tokens": 46,
+   "output_tokens_details": {
+    "reasoning_tokens": 21
+   },
+   "total_tokens": 24907
+  }
+ },
+ "second_request": {
+  "model": "gpt-6-luna",
+  "instructions": "(규정집과 도우미 v6의 규칙. 3만 6천 글자라 줄였다)",
+  "tools": [
+   {
+    "type": "function",
+    "name": "get_order",
+    "description": "(5장 3-3의 ORDER_TOOL 설명. 길어서 줄였다)",
+    "parameters": {
+     "additionalProperties": false,
+     "properties": {
+      "order_id": {
+       "description": "주문번호. 숫자 8자리, 하이픈, 숫자 4자리. 예: 20261203-1188",
+       "pattern": "^\\d{8}-\\d{4}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "order_id"
+     ],
+     "type": "object"
+    },
+    "strict": true
+   }
+  ],
+  "max_output_tokens": 2048,
+  "reasoning": {
+   "effort": "low"
+  },
+  "store": false,
+  "include": [
+   "reasoning.encrypted_content"
+  ],
+  "tool_choice": "auto",
+  "input": [
+   {
+    "role": "user",
+    "content": "주문번호 20261203-1188 언제 도착해요?"
+   },
+   {
+    "role": "developer",
+    "content": "[앱 알림] 오늘은 2026-12-09(수)이다. 이번 주는 2026-12-07(월)부터, 지난주는 2026-11-30(월)~2026-12-06(일)이다. 고객은 로그인했다."
+   },
+   {
+    "id": "rs_0a9c1e7b2f4d6a8c01",
+    "type": "reasoning",
+    "summary": [],
+    "encrypted_content": "gAAAAAB_교재가_지어낸_값이다_실제로는_수천_글자의_암호문이_온다"
+   },
+   {
+    "id": "fc_0a9c1e7b2f4d6a8c02",
+    "type": "function_call",
+    "status": "completed",
+    "call_id": "call_7Hq2LmXk9Rv4",
+    "name": "get_order",
+    "arguments": "{\"order_id\":\"20261203-1188\"}"
+   },
+   {
+    "type": "function_call_output",
+    "call_id": "call_7Hq2LmXk9Rv4",
+    "output": "{\"order_id\": \"20261203-1188\", \"status\": \"배송 준비 중\", \"ordered_on\": \"2026-12-03\", \"items\": [{\"name\": \"겨울 패딩 점퍼\", \"option\": \"블랙/L\", \"quantity\": 1, \"unit_price\": 89000}], \"item_total\": 89000, \"shipping_fee\": 0, \"order_total\": 89000, \"shipment\": null}"
+   }
+  ]
+ },
+ "second_response": {
+  "id": "resp_5e1d3b9f7c2a4e6d",
+  "object": "response",
+  "created_at": 1796786402,
+  "status": "completed",
+  "error": null,
+  "incomplete_details": null,
+  "model": "gpt-6-luna",
+  "output": [
+   {
+    "id": "msg_5e1d3b9f7c2a4e6d01",
+    "type": "message",
+    "status": "completed",
+    "role": "assistant",
+    "content": [
+     {
+      "type": "output_text",
+      "annotations": [],
+      "text": "주문하신 겨울 패딩 점퍼(블랙/L)는 아직 출고 전인 배송 준비 중 상태라 도착 날짜는 아직 정해지지 않았습니다. 출고되면 앱의 주문 내역에서 송장번호와 도착 예정일을 확인하실 수 있습니다."
+     }
+    ]
+   }
+  ],
+  "store": false,
+  "usage": {
+   "input_tokens": 24930,
+   "input_tokens_details": {
+    "cached_tokens": 24576,
+    "cache_write_tokens": 0
+   },
+   "output_tokens": 58,
+   "output_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "total_tokens": 24988
+  }
+ }
+}
