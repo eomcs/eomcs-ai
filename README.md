@@ -43,7 +43,7 @@
 7. **[LLM 기본 이해](llm-basic-lab/README.md)** — 머신러닝 개념 입문(학습·일반화), 토큰·컨텍스트·임베딩, 주요 모델·API 비교, 비용·한계 이해
 8. **[프롬프트 엔지니어링 기초](prompt-engineering-basic-lab/README.md) 및 [심화](prompt-engineering-lab/README.md)** — 프롬프트 설계 패턴, 구조화 출력(JSON), Few-shot, Chain-of-Thought
 9. **[LLM API 활용](llm-api-lab/README.md)** — OpenAI/Anthropic 등 API 호출, 스트리밍, 함수 호출(Tool Use), 멀티모달 입력, 작은 평가셋(질문·기대 답변 10~20개) 만들기
-10. **RAG** — 임베딩, 청킹, 벡터 DB(Chroma/pgvector 등), 하이브리드 검색·리랭킹, 평가셋으로 RAG 적용 전후 품질·비용·응답 시간 비교
+10. **[RAG](rag-lab/README.md)** — 임베딩, 청킹, 벡터 DB(Chroma/pgvector 등), 하이브리드 검색·리랭킹, 평가셋으로 RAG 적용 전후 품질·비용·응답 시간 비교
 11. **에이전트 개발** — LangChain/LangGraph, MCP, 도구 연동, 멀티 에이전트, 메모리 관리, 평가셋으로 도구·단계 추가 시 품질·비용·응답 시간 비교, 작업 시나리오별 성공 기준, 도구 호출·실행 결과 검증
 12. **LLM 평가(Evals) 심화** — 평가 데이터셋 체계적 구축, LLM-as-a-judge, RAG 평가(RAGAS 등), 회귀 테스트 자동화
 13. **AI 안전·책임** — 프롬프트 인젝션 방어, 개인정보 보호, 환각 대응, 가드레일, 편향·규제(EU AI Act 등) 개요
