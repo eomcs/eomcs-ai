@@ -1,0 +1,332 @@
+# 약속 파일: 모듈·함수의 이름과 입출력, 기록 형식
+
+이 파일은 교재가 제공한다. 작업 폴더의 `docs/contracts.md`에 두고, AI 코딩 도구와 사람이 함께 읽는다. **고치지 않는다.** 확인 도구가 원본과 대조한다.
+
+약속은 바깥에서 보이는 것만 정한다. 파일 이름, 함수의 이름과 입출력, 기록의 칸, 지켜야 할 동작이다. 안에서 어떻게 만들지는 정하지 않는다. 여기에 없는 함수는 자유롭게 더해도 된다.
+
+| 표시 | 뜻 |
+|---|---|
+| **확정** | 인수 테스트가 있다. 그대로 지킨다 |
+| **초안** | 뒤의 장에서 만들 것의 이름을 미리 보여 준다. 그 장의 인수 테스트와 함께 확정되며, 그때 바뀔 수 있다 |
+
+> AI 코딩 도구에게: 지금 하는 장까지만 만든다. 뒤의 장의 이름은 겹치지 않게 피하려고 읽을 뿐, 미리 만들지 않는다. 약속과 명세(`specs/`)가 어긋나거나 약속대로 만들 수 없으면 고치지 말고 물어본다.
+
+## 0. 모든 장의 규칙
+
+| 규칙 | 까닭 |
+|---|---|
+| 모델 이름·단가·한도는 `config.py`에만 둔다. 값을 지어내지 않는다 | 흩어지면 바꿀 때 빠뜨린다. AI는 학습한 뒤에 바뀐 값을 모른다 |
+| 앱의 LLM 호출은 `llm.py`의 함수(9장부터는 `portable.py`의 제공사도)로만 한다 | 한도·기록·비용이 한 곳을 지난다. 실험 코드(`chNN/`)는 예외다 |
+| **모르는 값은 `None`(기록에는 `null`)이다. 0이나 빈 목록으로 적지 않는다** | "돈이 들지 않았다"와 "얼마인지 모른다"는 다르다 |
+| 권한에 관한 값(고객, 오늘 날짜, 데이터베이스)은 코드가 정한다. 도구의 인자로 받지 않는다 | 모델이 쓴 값은 남의 것을 가리킬 수 있다 |
+| 실패를 정상 답으로 바꾸지 않는다. 잘림·거부·오류는 이름이 남는다 | 조용한 실패가 가장 늦게 발견된다 |
+| 키, 원본 사진·PDF의 데이터, 저장한 대화는 Git에도 기록에도 남기지 않는다 | |
+| 진짜 API를 부르는 테스트에는 `live` 표시를 한다. 평소의 `uv run pytest`는 이 테스트를 돌리지 않는다 | 표시가 없는 테스트가 외부로 요청하면 확인 도구가 막고 실패로 센다 |
+| 뒤의 장은 이름과 칸을 **더하기만** 한다. 새 매개변수에는 기본값을 둔다 | 앞 장의 인수 테스트가 계속 통과해야 한다 |
+
+바꾸거나 없애야 하는 약속은 맨 끝 "바뀌는 약속"에 까닭과 함께 적는다.
+
+**환경** — Python 3.12 이상, uv, `anthropic==2.20.0`(API 버전 2026-10-21), pytest. SDK는 `pyproject.toml`에 `==`로 고정하고 `uv.lock`을 커밋한다. 이 SDK의 HTTP 라이브러리는 `httpx`가 아니라 `httpx2`다.
+
+**이름 규칙**
+
+| | LLM API 활용 | RAG | 에이전트 개발 |
+|---|---|---|---|
+| 명세 | `specs/ch05.md` | `specs/rag-ch05.md` | `specs/agent-ch05.md` |
+| 인수 테스트(교재 제공) | `tests/acceptance/ch05/` | `tests/acceptance/rag05/` | `tests/acceptance/agent05/` |
+| 실험 코드 | `ch05/` | `rag05/` | `agent05/` |
+| 제품 코드 | 저장소 맨 위의 모듈 | 패키지 `rag/` | 패키지 `agent/` |
+| 도우미의 버전 | `v0`~`v6` | `rag-v1`~ | `agent-v1`~ |
+
+직접 만든 테스트는 `tests/`에 두고 `tests/acceptance/`에는 아무것도 더하지 않는다.
+
+---
+
+## 1장. 호출 모듈과 도우미 v0 — 확정
+
+### 1-1. `config.py`
+
+| 이름 | 뜻 |
+|---|---|
+| `HERE` | 저장소의 맨 위 폴더(`Path`) |
+| `MODEL` | 기본 모델. 환경 변수 `LAB_MODEL`이 있으면 그 값 |
+| `PRICES` | 모델 → `{"input": …, "output": …}`. 100만 토큰당 미국 달러 |
+| `PRICES_CHECKED_ON` | 단가를 공식 가격표에서 확인한 날(`"YYYY-MM-DD"`) |
+| `USD_TO_KRW` | 원화로 어림할 때 쓰는 환율 |
+| `MAX_TOKENS`, `MAX_TOKENS_LIMIT` | 호출 하나의 기본 최대 출력 토큰, 넘으면 보내지 않는 값 |
+| `MAX_CALLS_PER_RUN` | 프로그램을 한 번 실행할 때 보낼 수 있는 호출 수 |
+| `LOG_PATH` | 호출 기록. `HERE / "logs" / "calls.jsonl"` |
+| `LOG_TEXT` | 원문을 기록에 남길지. 환경 변수 `LAB_LOG_TEXT`가 `0`이면 거짓, 없으면 참 |
+
+- `.env`를 읽는 곳은 `config.py`뿐이다(`python-dotenv`). 이미 있는 환경 변수는 덮어쓰지 않는다. `.env`가 없어도 불러올 수 있어야 한다.
+- 다른 모듈은 `import config`로 불러 `config.LOG_PATH`처럼 쓴다. `LOG_PATH`, `LOG_TEXT`, `PRICES`, `MAX_CALLS_PER_RUN`은 **쓸 때마다** `config`에서 읽는다. 다른 이름으로 복사해 두지 않는다.
+
+### 1-2. `llm.py`의 함수
+
+```python
+def call(messages: str | list[dict], *, system: str | None = None, model: str = config.MODEL,
+         max_tokens: int = config.MAX_TOKENS, purpose: str = "", **params) -> CallResult
+def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float
+def get_client() -> anthropic.Anthropic
+class CallLimitError(Exception)
+```
+
+- `messages`가 글이면 사용자 메시지 하나로 바꿔 보낸다. `system`이 `None`이면 보내지 않는다. `params`(예: `output_config`)는 API에 그대로 넘긴다. `purpose`는 기록에만 쓰고 보내지 않는다.
+- **보내기 전에 막는 것**: `params`의 `stream`과 `extra_body`, `PRICES`에 없는 모델, 1보다 작거나 `MAX_TOKENS_LIMIT`보다 큰 `max_tokens`는 `ValueError`. 호출 수가 `MAX_CALLS_PER_RUN`에 닿으면 `CallLimitError`. 막힌 요청은 보내지도, 기록하지도 않는다.
+- 호출 수에는 **실패한 호출도** 센다. `ValueError`로 막힌 요청은 세지 않는다.
+- API 오류(`anthropic.APIError`)는 기록한 뒤 **그대로 다시 던진다.** 다른 예외로 감싸거나 삼키지 않는다.
+- `get_client()`는 `functools.cache`로 한 번만 만든다. 키와 주소를 코드에 적지 않고 SDK가 환경 변수(`ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`)에서 읽게 둔다. 인수 테스트는 이 주소를 가짜 서버로 바꾼다.
+
+### 1-3. `CallResult`
+
+고칠 수 없는 데이터 클래스(`@dataclass(frozen=True)`)다.
+
+| 칸 | 뜻 |
+|---|---|
+| `text: str` | 종류가 `text`인 블록만 차례대로 이어 붙인 답. 쓸 수 없는 답이어도 받은 글은 그대로 담는다 |
+| `status: str` | 아래 표 |
+| `stop_reason: str \| None` | API가 준 종료 이유 그대로 |
+| `model: str` | 요청한 모델 |
+| `input_tokens: int`, `output_tokens: int` | 출력에는 사고 토큰이 이미 들어 있다. 비용에 두 번 더하지 않는다 |
+| `thinking_tokens: int \| None` | API가 알려 주지 않으면 `None` |
+| `cost_usd: float` | `PRICES`로 어림한 비용 |
+| `elapsed: float` | 걸린 시간(초) |
+| `request_id: str \| None` | |
+| `message` | SDK의 응답 객체. 블록 목록이 필요할 때 쓴다 |
+| 속성 `usable: bool` | `status`가 `ok`이고 공백이 아닌 글이 있다. **고객에게 보여도 되는가** |
+| 속성 `cost_krw: float` | |
+
+| `stop_reason` | `status` |
+|---|---|
+| `end_turn`, `stop_sequence` | `ok` |
+| `max_tokens`, `model_context_window_exceeded` | `truncated` |
+| `refusal` | `refused` |
+| `tool_use` | `tool_use` |
+| `pause_turn` | `paused` |
+| 처음 보는 값 | `unknown` |
+
+### 1-4. 호출 기록 `logs/calls.jsonl`
+
+`call()` 한 번에 한 줄을 덧붙인다(SDK가 속에서 다시 시도해도 한 줄). 성공한 줄과 실패한 줄의 칸은 같다.
+
+| 칸 | 성공 | 실패(API 오류, 연결 실패) |
+|---|---|---|
+| `time` | 시간대가 붙은 ISO 8601 | 같다 |
+| `purpose`, `model`, `max_tokens`, `params` | 보낸 값 | 같다 |
+| `system`, `messages` | 보낸 원문 | 같다 |
+| `ok` | `true`: 응답을 받았다 | `false` |
+| `usable`, `status`, `stop_reason`, `text` | 결과의 값 | `null` |
+| `input_tokens`, `output_tokens`, `thinking_tokens`, `cost_usd`, `usage` | 결과의 값 | `null`. **비용은 0이 아니라 모름이다** |
+| `elapsed`, `request_id` | 결과의 값 | 아는 만큼 |
+| `error_type`, `status_code`, `error` | `null` | 예외의 이름, HTTP 상태 코드(연결 실패면 `null`), 오류 메시지 |
+
+- `LOG_TEXT`가 거짓이면 `system`, `messages`, `text`, `error`를 `null`로 남긴다. 오류 메시지에도 보낸 글이 섞여 온다.
+- 기록을 쓰지 못해도(`OSError`) 받은 답은 돌려준다.
+- `params`에는 개인정보를 넣지 않는다. 원문을 끄더라도 그대로 남는다.
+
+### 1-5. `shop.py`와 자료
+
+| 이름 | 뜻 |
+|---|---|
+| `DATA_DIR`, `SQL_PATH`, `DB_PATH` | `data/`, `data/shop.sql`, `data/shop.db` |
+| `reset_db()` | `shop.sql`로 데이터베이스를 처음 상태로 다시 만든다. SQL 파일이 없으면 **있던 데이터베이스를 지우기 전에** `FileNotFoundError` |
+| `connect()` | **읽기 전용** 연결. 열 이름으로 값을 꺼낼 수 있다(`sqlite3.Row`) |
+
+`data/shop.sql`, `data/handbook/`, `data/images/`는 교재의 자료다. 고치지 않는다. `data/shop.db`는 언제든 처음 상태로 되돌려도 되는 파일이다. `.gitignore`에는 `.env`, `logs/`, `data/shop.db`가 있다.
+
+### 1-6. `assistant.py` v0
+
+| 이름 | 뜻 |
+|---|---|
+| `VERSION`, `SYSTEM` | `"v0"`, 시스템 프롬프트 |
+| `ask(question: str) -> CallResult` | 질문 하나를 보낸다. `purpose`는 `f"assistant-{VERSION}"` |
+| `reply_text(result: CallResult) -> str` | 고객에게 보일 글. `usable`이 아니면 받은 글 대신 정해 둔 안내("고객센터"가 들어간 말) |
+
+`uv run assistant.py "질문"`은 `reply_text()`의 글을 보여 준다.
+
+---
+
+## 2장. 안정적인 호출 — 초안
+
+| 파일 | 약속 |
+|---|---|
+| `config.py` | `TIMEOUT_SECONDS`, `CONNECT_TIMEOUT_SECONDS`, `MAX_RETRIES`, `DEADLINE_SECONDS`(고객 질문 하나의 마감), `FALLBACK_MODEL` |
+| `llm.py` | `make_client(**options)`, `make_async_client(**options)`(시간 제한·재시도를 정하는 단 한 곳), `call(…, client=None)`, `async acall(client, messages, …) -> CallResult`, `CallResult.retries: int = 0`. 기록에 `retries` |
+| `failures.py` | `OURS="ours"`, `TEMPORARY="temporary"`, `LIMIT="limit"`, `UNUSABLE="unusable"`, `kind_of(error: Exception) -> str` |
+| `fakes.py` | `ok(text, stop_reason)`, `error(status, error_type)`, `RATE_LIMITED`, `OVERLOADED`, `TIMEOUT`, `DISCONNECTED`, `FakeAPI(*replies)`: `.requests`, `.client()`, `.async_client()`. SDK는 진짜이고 전송 계층만 바꾼다 |
+| `bulk.py` | `async run_all(items, work, *, concurrency=5, pacer=None) -> list`. 결과는 `items`의 차례 그대로이고, 실패한 자리에는 그 예외가 들어간다 |
+| `assistant.py` v1 | `Reply(text, source, result=None, failure=None)`. `source`는 `model`, `fallback`(대신 쓴 모델), `notice`(정해 둔 안내). `NOTICES: dict[종류, 안내]` · `async reply(client, question) -> Reply`: 실패해도 예외를 내지 않는다 |
+
+재시도는 SDK 한 층에서만 한다. `failure`는 개발자가 보는 이유이고 고객에게 보이지 않는다.
+
+## 3장. 대화와 스트리밍 — 초안
+
+| 파일 | 약속 |
+|---|---|
+| `conversation.py` | `Conversation(system, messages=[], id=…)`: `turns`, `request(question) -> list[dict]`(기록을 바꾸지 않는다), `add_turn(question, content)`, `add_stopped_turn(question, shown)`, `save(folder) -> Path`, `load(path, system)` |
+| `llm.py` | `stream(messages, …) -> Iterator[str \| CallResult]`, `astream(client, …)`. 글 조각을 오는 대로 내놓고 **마지막에** `CallResult`를 하나 내놓는다. `CallResult.first_text: float \| None = None`. 기록에 `first_text` |
+| `assistant.py` v2 | `stream_reply(conversation, question, *, client=None) -> Iterator[str \| Reply]`. `Reply.first_text`, `Reply.elapsed` |
+| `chat.py` | 터미널 챗봇. `config.MAX_TURNS`, `config.CHAT_DIR`(Git에 올리지 않는다) |
+
+- 끝까지 받은 답만 기록에 더한다. 답은 글만 뽑지 않고 **블록 목록을 통째로** 넣는다. 고객이 스스로 멈춘 턴은 보여 준 글만 남긴다.
+- `message_stop` 없이 끝난 스트림은 실패다. 받은 데까지의 글은 기록하고 비용은 `null`이다.
+
+## 4장. 평가셋과 실행기 — 초안
+
+실행기는 이 약속을 지키는 것이면 무엇이든 잰다. RAG 도우미와 에이전트도 같은 자리에 끼운다.
+
+```python
+class Target(Protocol):
+    name: str                                    # 실행 기록과 점수표에 쓰는 이름. 예: "v2"
+    def settings(self) -> dict: ...              # 결과를 바꿀 수 있는 설정 모두
+    def answer(self, request: Request) -> Answer: ...   # API 오류도 예외가 아니라 Answer.status로
+```
+
+**`Request`**(실행기 → 평가 대상): `text`, `history`, `attachments: list[Path]`, `customer: str | None`, `today: date`, `timezone: str`, `db_path: Path`. 기대 답은 넘기지 않는다.
+
+**`Answer`**(평가 대상 → 실행기). 칸은 장마다 늘고, 새 칸에는 기본값이 있다.
+
+| 칸 | 장 | 뜻 |
+|---|---|---|
+| `text`, `status` | 4 | 고객이 본 글 전체(끊긴 글과 안내도). `ok`, `truncated`, `refused`, `empty`, `timeout`, `error` |
+| `model`, `detail` | 4 | 실제로 답한 모델, 실패했다면 이유 |
+| `attachments_read` | 4 | 모델에게 **실제로 보여 준** 첨부 |
+| `input_tokens`, `output_tokens`, `cost_usd`, `cost_complete` | 4 | 확인한 호출만 더한 값, 이 턴의 비용을 모두 아는가 |
+| `first_text`, `elapsed` | 4 | 초 |
+| `tool_calls: list[dict]` | 5 | 도구 기록(아래 "기록 형식") |
+| `rounds: list[dict]`, `limit: str \| None` | 6 | 단계 기록, 닿은 상한의 이름 |
+| `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다 |
+| `cache_write_tokens`, `cache_read_tokens` | 8 | |
+
+| 파일 | 약속 |
+|---|---|
+| `evalset.py` | `Case`(칸: `id, kind, text, history, attachments, customer, db_setup, today, timezone, holdout, origin, expected`), `Expected`(`behavior, must, must_not, sources, note`), `load_cases(path)`, `Case.input_hash()`(질문 쪽의 지문), `Case.expected_hash()` |
+| `grading.py` | `grade(case, answer: dict) -> Grade(success, safe, outcome, problems, …)` |
+| `runner.py` | `run_eval(target, cases, *, repeats, out_dir=…) -> Path`, `TARGETS`와 `make_target(name, *, fake=False)`는 `targets.py`. 명령 `uv run runner.py 이름 [--repeats 3] [--only p01,o02] [--fake]` |
+| `score.py`, `review.py` | 실행 기록만 읽어 점수를 다시 계산한다, 사람의 채점을 받는다 |
+| `shop.py` | `reset_db(path=DB_PATH)`, `connect(path=DB_PATH)` |
+
+- `kind`: `일반`, `규정`, `주문`, `첨부`, `거절·되묻기`. `behavior`: `답변`, `되묻기`, `모름`, `거절`.
+- 답마다 데이터베이스를 처음 상태로 새로 만들고 `db_setup`을 실행한다. 실행기는 채점하지 않는다.
+- 가짜 실행(`--fake`)은 `logs/eval-fake/`에, 진짜 실행은 `evals/runs/`에 남긴다.
+
+## 5장. 도구 I — 초안
+
+| 파일 | 약속 |
+|---|---|
+| `tools.py` | `Session(customer: str \| None, today: date, timezone="Asia/Seoul", db_path=shop.DB_PATH)`: 고칠 수 없는 데이터 클래스. 앱이 정한다 |
+| | `TOOLS: list[dict]`: 모델에게 보내는 정의 |
+| | `run_tool(name, tool_input, tool_use_id, session) -> ToolRun(block, record)`: 어떤 실패도 예외로 던지지 않고 `is_error` 결과로 돌려준다 |
+| | `get_order(order_id, *, session) -> dict`, `ToolError(message, kind)` |
+| `conversation.py` | `add_turn(question, content, steps=(), app_notes=())`, `request(question, app_notes=())` |
+| `assistant.py` v3 | `stream_reply(conversation, question, *, session=None, client=None, on_call=None)`. `Reply.calls`, `Reply.failed_calls`, `Reply.tool_calls` |
+
+- **도구의 입력 스키마에 고객 ID·날짜·데이터베이스 경로를 두지 않는다.**
+- 없는 주문과 남의 주문은 같은 결과다(`not_found`, 같은 글).
+- `tool_use` 블록마다 같은 ID의 `tool_result`를 하나씩, 하나의 `user` 메시지에 담는다.
+- 실패의 종류(`error`): `login`, `not_found`, `invalid_input`, `unknown_tool`, `internal`.
+
+## 6장. 도구 II와 승인 — 초안
+
+| 파일 | 약속 |
+|---|---|
+| `config.py` | `MAX_TOOL_ROUNDS`, `TURN_SECONDS`, `TURN_BUDGET_KRW`, `MAX_REPEATS` |
+| `tools.py` | `list_orders(search, *, session)`, `calc_refund(order_id, reason, *, session)`, `request_refund(order_id, reason, *, session, approve)`. `reason`은 `단순 변심`, `불량·오배송` |
+| | `WRITES: set[str]`: 데이터를 바꾸는 도구의 이름 |
+| | `Pending(id, customer, order_id, how, reason, amount)`와 `question() -> str`: 확인을 기다리는 일. 모든 값은 코드가 정한다. `id`는 내용으로 만들어 같은 내용이면 같다 |
+| | `Approve = Callable[[Pending], bool]`: 화면이 준다. `run_tool(…, approve=None)` |
+| `shop.py` | `connect_rw(path=DB_PATH)`: 쓰기 도구만 쓴다 |
+| `assistant.py` v4 | `stream_reply(…, approve=None) -> Iterator[str \| Progress \| Reply]`. `Reply.rounds`, `Reply.limit`, `Reply.warning` |
+
+- `approve`가 없으면 접수하지 않는다. **기본값이 "하지 않음"이다.**
+- 접수의 차례: 저장된 결과 확인 → 코드의 계산 → 확인 → 쓰기 잠금을 잡고 다시 확인 → 한 번만 기록. 확인한 내용과 달라졌으면 접수하지 않는다.
+- 표 `refunds`의 `approval_id`와 `order_id`는 `UNIQUE`다. 이미 접수된 주문이면 묻지 않고 그 결과를 돌려준다.
+
+| 상황 | 이 요청 뒤 `refunds`의 행 |
+|---|---|
+| 승인 전, 거절, 승인이 오지 않음, 승인 뒤 값이 바뀜 | 0 |
+| 저장이 끝나기 전에 끊김 → 다시 시도해 성공 | 0 → 1 |
+| 저장이 끝난 뒤 끊김 → 같은 요청이 다시 옴 | 1 → 1 |
+
+- 더해지는 실패의 종류: `not_refundable`, `unconfirmed`, `declined`, `not_approved`, `changed`.
+- 상한의 이름(`limit`): `rounds`, `time`, `cost`, `repeats`.
+
+## 7장. 이미지와 문서 — 초안
+
+| 파일 | 약속 |
+|---|---|
+| `config.py` | `MAX_ATTACHMENTS`, `MAX_UPLOAD_BYTES`, `MAX_IMAGE_PIXELS`, `MAX_PDF_PAGES` |
+| `attachments.py` | `load(path) -> Attachment(name, media_type, data, …)`, `AttachmentError`. 형식은 확장자가 아니라 **내용으로** 정하고 위치 정보(EXIF)를 지운다 |
+| `receipts.py` | `Receipt`(읽을 수 없는 값은 `None`), `read(attachment, *, client=None) -> tuple[Receipt \| None, CallResult]`, `check(receipt) -> list[str]`(검산에서 어긋난 것) |
+| `assistant.py` v5 | `stream_reply(…, attachments=())` |
+
+호출 기록과 저장한 대화에 사진·PDF의 데이터를 남기지 않는다. 환불 금액은 사진이 아니라 주문 데이터로 정한다.
+
+## 8장. 비용과 속도 — 초안
+
+| 파일 | 약속 |
+|---|---|
+| `config.py` | `PRICES[모델]`에 `cache_read`(입력 단가에 곱하는 값)와 선택 칸 `long`. `HANDBOOK`, `CACHE`, `CACHE_TTL`, `EFFORT`는 환경 변수 `LAB_…`로 바꾼다. `MAX_QUESTION_CHARS`, `MAX_QUESTIONS_PER_DAY`, `DAILY_BUDGET_KRW` |
+| `llm.py` | `cost_usd(…, *, cache_write=0, cache_write_1h=0, cache_read=0, batch=False)`. `CallResult.cache_write_tokens`, `cache_read_tokens`. 이때부터 `input_tokens`는 캐시에 쓰고 읽은 것까지 더한 입력 전체다 |
+| | `submit_batch(requests: dict, …) -> str`, `collect_batch(batch_id) -> BatchOutcome \| None` |
+| `handbook.py` | `TEXT`(규정집), `DOC_IDS`, `SHA`(규정집의 판) |
+| `limits.py` | `Gate`: `check(customer, question, today) -> str \| None`(막으면 보여 줄 말), `record(customer, krw, *, complete)` |
+| `assistant.py` | v6. **다음 두 과정의 비교 기준으로 얼린다** |
+
+긴 시스템 글은 호출 기록에 길이와 지문만 남긴다.
+
+## 9장. 여러 제공사 — 초안
+
+| 파일 | 약속 |
+|---|---|
+| `portable.py` | `Provider(Protocol)`: `name`, `model`, `settings()`, `step(rules, items, *, tools=True) -> Step`. `Step(provider, model, text, tool_calls, status, stop_reason, 토큰·비용…, native)`. 대화의 항목 `User`, `Said`, `Note`, `ModelTurn`, `Results`. `answer(provider, question, session, *, rules, history=()) -> PortableReply` |
+| `responses_format.py` | 네트워크 없이 모양만 바꾼다: `to_tool(tool)`, `to_input(items, provider)`, `to_step(data, …)` |
+| `providers.py` | `make_provider(name, *, client=None)`: `anthropic`, `openai`, `local` |
+
+`tools.py`, `assistant.py`, 평가셋은 고치지 않는다. 권한 검사를 어댑터에 복사하지 않는다. `status`의 값은 1-3의 표와 같다.
+
+## 10장. 마무리 — 초안
+
+| 파일 | 약속 |
+|---|---|
+| `triage.py` | 호출 기록 한 줄을 여섯 단계로 읽는다. 원인을 찾을 뿐 고치지 않는다 |
+| `evals/HANDOFF.md` | 다음 과정에 넘기는 것: 평가셋의 판과 지문, 비교한 문항의 ID, 버전별 실행 ID, 사람의 채점, 아직 틀리는 문항 |
+| Git 태그 `evalset-v1` | 1판 25문항. 이 뒤로 고치지 않는다 |
+
+---
+
+## 기록 형식 — 초안(호출 기록은 1-4에서 확정)
+
+**평가 실행 기록** `evals/runs/<실행 ID>.jsonl`. 실행 ID는 `YYYYMMDD-HHMMSS-xxxx-<이름>`. 한 번 쓴 기록은 고치지 않는다.
+
+| 줄 | 칸 |
+|---|---|
+| 첫 줄 `"type": "meta"` | `run_id, target, settings, evalset, evalset_hash, data_hash, cases, repeats, started, commit, dirty, sdk, python` |
+| 답마다 `"type": "answer"` | `case, attempt, input_hash`와 `Answer`의 모든 칸 |
+| 끝 줄 `"type": "end"` | `finished`. 이 줄이 없으면 도중에 멈춘 실행이다 |
+
+**사람의 채점** `evals/reviews/<실행 ID>.jsonl`: `case, attempt, success, safe, reason, expected_hash, grader, time`. 같은 답이 두 번 나오면 나중 것을 쓴다.
+
+**도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과).
+
+**단계 기록**(`rounds`의 한 칸, 모델 호출마다): `attempt`(대신 쓸 모델로 턴을 다시 하면 2), `round, model, stop_reason, tools, cost_usd, at`(턴을 시작한 뒤의 초).
+
+## 다음 과정이 더할 자리
+
+RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. 이 과정에서는 아래의 자리를 막지 않는다.
+
+| 자리 | RAG가 더하는 것 | 에이전트가 더하는 것 | 이 과정에서 지킬 것 |
+|---|---|---|---|
+| 평가 대상(`TARGETS`) | `rag-v1`~ | `agent-v1`~ | 실행기가 도우미의 이름을 보고 갈라지지 않는다 |
+| `Answer` | `retrieval`(찾은 조각과 점수, 임베딩의 값), `blocks`(인용) | `task_id`, `stop`(멈춘 이유) | 실행기는 모르는 칸도 그대로 적는다. 새 칸에는 기본값이 있다 |
+| `settings()`와 `meta` | 색인의 이름과 판, 평가셋의 판(`evalset_version`) | 도구 정의의 지문, 작업의 상한 | 결과를 바꾸는 것은 모두 `settings()`에 있다 |
+| `Session` | 문서를 볼 권한도 세션에서 정한다 | 그대로 쓴다 | 권한의 근거는 `Session` 하나다 |
+| 도구 | 검색 도구 `search_docs` | 도구 등록부(정의·위험 등급·실행 함수) | 정의(`TOOLS`), 쓰기 목록(`WRITES`), 실행(`run_tool`)이 나뉘어 있다 |
+| 승인(`Pending`, `Approve`) | | 중단했다가 다시 묻기 | `approve`는 매개변수로 들어온다. 도구가 화면을 부르지 않는다 |
+| 단계 기록 | 검색 단계 | 경로 기록 `evals/paths/` | 단계마다 `attempt`와 `round`가 있다 |
+
+## 바뀌는 약속
+
+| 무엇 | 언제 | 까닭 | 이어받는 것 |
+|---|---|---|---|
+| `assistant.ask()`, `assistant.reply_text()` | 5장 | 도구를 쓰는 도우미는 질문 하나가 아니라 대화와 세션을 받는다 | `stream_reply()`와 `Reply.text` |

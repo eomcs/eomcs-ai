@@ -1,0 +1,88 @@
+# 확인 도구가 읽는 목록. 교재를 만드는 사람이 고친다. 사용법은 README.md의 "교재를 더하는 사람에게".
+
+# 과정을 지나가는 차례. `check ch05`는 여기서 ch05까지의 필수 테스트를 모두 검사한다.
+# acceptance/에 폴더가 없는 장은 아직 배포하지 않은 장이다. 그 장을 검사하라고 하면 통과가 아니라 오류로 끝난다.
+order = [
+    "ch01", "ch02", "ch03", "ch04", "ch05", "ch06", "ch07", "ch08", "ch09", "ch10",
+    "rag01", "rag02", "rag03", "rag04", "rag05", "rag06", "rag07", "rag08", "rag09", "rag10", "rag11",
+    "agent01", "agent02", "agent03", "agent04", "agent05", "agent06", "agent07",
+    "agent08", "agent09", "agent10", "agent11", "agent12", "agent13",
+]
+
+# 뒤의 장에서 약속이 바뀌어 은퇴하는 테스트. until 장부터 검사하지 않는다. 까닭을 반드시 적는다.
+[[retired]]
+file = "ch01/test_ch01_assistant.py"
+until = "ch05"
+why = "도구를 쓰는 도우미는 질문 하나가 아니라 대화를 받는다. ask()와 reply_text()의 자리를 stream_reply()가 잇는다"
+
+# 고치면 안 되는 파일의 지문. since 장부터 대조한다. 값은 `uv run lab.py sha 파일…`로 만든다(줄바꿈 차이는 무시한다).
+
+[[fingerprint]]
+since = "ch01"
+file = "data/shop.sql"
+sha256 = "523f84c6832686b89368a5e99cec9e29082660791bb3c5a9f5f03f13d51d61b3"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/handbook/D1_terms.md"
+sha256 = "e4452c6f41e00dbd6385bc6218a32b490aa72717c870e82f9d5f22560b685f3e"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/handbook/D2_shipping.md"
+sha256 = "c2f261f46ab57e620eb2d1b226965bb4de44dda4d19f77172a02bdd8a6114f38"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/handbook/D3_payment.md"
+sha256 = "dfcf8ea3bf2a91fe8f59122cd8e42ed48b73107d500108a4a236ef706113f932"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/handbook/D4_plus.md"
+sha256 = "9fdd9e24a783365493cbe214dba1b2f1de305785f6264db123bc01ecfebfe1cc"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/handbook/D5_plus_2025.md"
+sha256 = "35d4a294faba437664dab4d4cd3017160632233d086867c88c241ea8086859d7"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/handbook/D6_privacy.md"
+sha256 = "0bfe5f8a6f6a722a73d46662e309b6b7d8f2b83fea136532ab5c54830e489aa8"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/handbook/D7_seller.md"
+sha256 = "c535c9ebc4bb6087cecb419d45d86f90bac0f854432335383a426c841e0b5b4a"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/handbook/D8_lockers.md"
+sha256 = "5b87239d7c99a5c7e46ddf079216c414b2d3400cbd2987564d3f8ba53d4a4f69"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/images/mug-broken.jpg"
+sha256 = "36e38ef112316a6744c20dd6118c96b6b7b05ca94a9e721d5b163e048c5093d8"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/images/receipt-cafe.jpg"
+sha256 = "45094846e6aab678e15fd4e112cb110e8e92d7843a149bed6c22894827e26431"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/images/receipt-order.png"
+sha256 = "b0a939de2f9911d5784a8de29bc47b9ebf1c5e5cd5e310749a4ab71e54c88c27"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/images/receipt-smudged.jpg"
+sha256 = "741e06fd76d07e37927cc7f898f6267a5f1a02029898c6cfe669c7e7877a32f6"
+
+[[fingerprint]]
+since = "ch01"
+file = "data/images/shoes-sole.jpg"
+sha256 = "e2e148598495e917aa2ef0cb5b34a7e867e8635f8cc8242871cb3c82d01b6559"
