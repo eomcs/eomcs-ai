@@ -86,3 +86,8 @@ sha256 = "741e06fd76d07e37927cc7f898f6267a5f1a02029898c6cfe669c7e7877a32f6"
 since = "ch01"
 file = "data/images/shoes-sole.jpg"
 sha256 = "e2e148598495e917aa2ef0cb5b34a7e867e8635f8cc8242871cb3c82d01b6559"
+
+[[fingerprint]]
+since = "ch02"
+file = "data/inquiries.jsonl"
+sha256 = "669884342b9ddcfe77090ebf7fbea2845ce674718594e0943c5f41f7754db738"

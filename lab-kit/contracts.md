@@ -146,18 +146,109 @@ class CallLimitError(Exception)
 
 ---
 
-## 2장. 안정적인 호출 — 초안
+## 2장. 안정적인 호출 — 확정
 
-| 파일 | 약속 |
+### 2-1. `config.py`에 더하는 이름
+
+| 이름 | 뜻 |
 |---|---|
-| `config.py` | `TIMEOUT_SECONDS`, `CONNECT_TIMEOUT_SECONDS`, `MAX_RETRIES`, `DEADLINE_SECONDS`(고객 질문 하나의 마감), `FALLBACK_MODEL` |
-| `llm.py` | `make_client(**options)`, `make_async_client(**options)`(시간 제한·재시도를 정하는 단 한 곳), `call(…, client=None)`, `async acall(client, messages, …) -> CallResult`, `CallResult.retries: int = 0`. 기록에 `retries` |
-| `failures.py` | `OURS="ours"`, `TEMPORARY="temporary"`, `LIMIT="limit"`, `UNUSABLE="unusable"`, `kind_of(error: Exception) -> str` |
-| `fakes.py` | `ok(text, stop_reason)`, `error(status, error_type)`, `RATE_LIMITED`, `OVERLOADED`, `TIMEOUT`, `DISCONNECTED`, `FakeAPI(*replies)`: `.requests`, `.client()`, `.async_client()`. SDK는 진짜이고 전송 계층만 바꾼다 |
-| `bulk.py` | `async run_all(items, work, *, concurrency=5, pacer=None) -> list`. 결과는 `items`의 차례 그대로이고, 실패한 자리에는 그 예외가 들어간다 |
-| `assistant.py` v1 | `Reply(text, source, result=None, failure=None)`. `source`는 `model`, `fallback`(대신 쓴 모델), `notice`(정해 둔 안내). `NOTICES: dict[종류, 안내]` · `async reply(client, question) -> Reply`: 실패해도 예외를 내지 않는다 |
+| `TIMEOUT_SECONDS` | 한 번 시도할 때 데이터가 오지 않아도 기다리는 시간(초). 연결 말고 나머지 단계(읽기·쓰기·연결 풀)에 쓴다 |
+| `CONNECT_TIMEOUT_SECONDS` | 서버와 연결될 때까지 기다리는 시간(초). `TIMEOUT_SECONDS`보다 크지 않다 |
+| `MAX_RETRIES` | SDK가 다시 시도하는 횟수 |
+| `DEADLINE_SECONDS` | 고객의 질문 하나에 쓰는 시간 전체(초). 재시도와 대신 답하기까지 포함한다 |
+| `FALLBACK_MODEL` | 기본 모델 대신 답할 모델. `PRICES`에 단가가 있어야 한다 |
 
-재시도는 SDK 한 층에서만 한다. `failure`는 개발자가 보는 이유이고 고객에게 보이지 않는다.
+- 이 이름들과 `MODEL`은 **쓸 때마다** `config`에서 읽는다(1-1과 같다).
+
+### 2-2. `llm.py`에 더하는 것
+
+```python
+def make_client(**options) -> anthropic.Anthropic
+def make_async_client(**options) -> anthropic.AsyncAnthropic
+def call(messages, *, system=None, model=config.MODEL, max_tokens=config.MAX_TOKENS, purpose="",
+         client: anthropic.Anthropic | None = None, **params) -> CallResult
+async def acall(client: anthropic.AsyncAnthropic, messages: str | list[dict], *, system: str | None = None,
+                model: str = config.MODEL, max_tokens: int = config.MAX_TOKENS, purpose: str = "",
+                **params) -> CallResult
+```
+
+- `make_client()`와 `make_async_client()`가 시간 제한(`anthropic.Timeout(TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS)`)과 재시도(`max_retries=MAX_RETRIES`)를 정하는 **단 한 곳**이다. `options`로 넘긴 값이 그것을 덮어쓴다. `get_client()`는 `make_client()`로 만든다.
+- **재시도는 SDK 한 층에서만** 한다. `call()`과 `acall()`은 실패한 요청을 다시 보내지 않는다. SDK가 속에서 다시 시도해도 기록은 한 줄이다(1-4).
+- `call(…, client=None)`은 `client`가 없으면 `get_client()`를 쓴다.
+- `acall()`은 `call()`과 같은 검사(1-2의 보내기 전에 막는 것과 호출 수)를 거치고 같은 기록을 남긴다. 클라이언트는 부르는 쪽이 넘긴다. 여러 호출이 클라이언트 하나를 함께 쓴다.
+- `acall()`이 취소되면(마감 시간) 기록을 남기고 취소를 그대로 전한다. 그 줄의 비용은 `null`이다.
+- `CallResult.retries: int = 0`: SDK가 속에서 다시 시도한 횟수.
+- 기록(1-4)에 `retries` 칸을 더한다. 답을 받았으면 그 횟수, 받지 못했으면 아는 만큼, 모르면 `null`.
+
+### 2-3. `failures.py`
+
+| 이름 | 뜻 |
+|---|---|
+| `OURS = "ours"` | 우리 쪽 문제. 다시 보내도 소용없다. 사람이 코드나 설정을 고친다 |
+| `TEMPORARY = "temporary"` | 잠깐의 장애. 잠시 뒤 다시 하면 된다 |
+| `LIMIT = "limit"` | 요청 한도 초과. 천천히 보낸다 |
+| `UNUSABLE = "unusable"` | 200으로 왔지만 쓸 수 없는 답(`CallResult.usable`이 거짓). 예외가 아니다 |
+| `kind_of(error: Exception) -> str` | 호출하다 난 예외의 종류. 아래 표 |
+
+| 예외 | `kind_of()` |
+|---|---|
+| `EnforcedSpendLimitReachedError`(429, 월 지출 상한) | `OURS`. 부모인 `RateLimitError`보다 먼저 확인한다 |
+| `RateLimitError`(429) | `LIMIT` |
+| `InternalServerError`(5xx, 529 포함), `APIConnectionError`(시간 초과 포함), 파이썬의 `TimeoutError`(마감 시간) | `TEMPORARY` |
+| 그 밖의 `APIError`(400, 401, 403, 404 등) | `OURS`. 모르는 API 오류는 "기다리면 된다"가 아니라 "사람이 봐야 한다"로 둔다 |
+| API 오류가 아닌 예외 | 나누지 않고 **그대로 다시 던진다.** 버그다 |
+
+- 예외의 **클래스로** 나눈다. 오류 메시지의 글자로 나누지 않는다.
+
+### 2-4. `fakes.py`
+
+네트워크에 나가지 않는 가짜 API. **SDK는 진짜이고 전송 계층만** `httpx2.MockTransport`로 바꾼다. `httpx`나 `respx`로 만든 가짜는 이 SDK에 듣지 않는다.
+
+| 이름 | 뜻 |
+|---|---|
+| `ok(text="가짜 답", stop_reason="end_turn")` | 200 응답. `text`가 비면 `content`가 빈 목록이다 |
+| `error(status, error_type, *, code=None, wait_ms=1)` | 오류 응답. `code`는 `error.details.error_code`. `wait_ms`는 `retry-after-ms` 헤더로 알려 줄 대기 시간이고, `None`이면 알려 주지 않는다 |
+| `RATE_LIMITED`, `SPEND_LIMIT`, `OVERLOADED` | 429, 월 지출 상한의 429(`enforced_spend_limit_reached`, 대기 시간을 알려 주지 않는다), 529 |
+| `TIMEOUT`, `DISCONNECTED` | 응답 대신 낼 시간 초과, 연결 실패 |
+| `FakeAPI(*replies, delay=0.0)` | 정해 둔 응답을 차례로 돌려주고, 다 쓰면 마지막 응답을 되풀이한다. `delay`는 비동기 클라이언트가 답하기 전에 기다리는 시간(초) |
+| `FakeAPI.requests` | 받은 HTTP 요청(`httpx2.Request`)의 목록. 시간 초과나 연결 실패로 답한 요청도 들어 있다 |
+| `FakeAPI.client(**options)`, `.async_client(**options)` | 이 가짜와 이야기하는 진짜 SDK 클라이언트. `llm.make_client()`·`make_async_client()`로 만들어 우리 시간 제한과 재시도가 그대로 걸린다 |
+
+- 모델 이름을 적어도 되는 맨 위 모듈은 `config.py`와 `fakes.py`뿐이다.
+
+### 2-5. `bulk.py`
+
+```python
+async def run_all(items, work, *, concurrency: int = 5, pacer=None) -> list
+```
+
+- `work(item)`은 코루틴 함수다. 동시에 `concurrency`개까지만 실행한다.
+- 결과는 `items`의 **차례 그대로**다. API 오류(`anthropic.APIError`)나 `TimeoutError`로 실패한 자리에는 그 예외가 들어가고 나머지는 계속한다.
+- 그 밖의 예외는 결과에 넣지 않고 **드러낸다**(`ExceptionGroup`에 싸여도 된다). `asyncio.gather(…, return_exceptions=True)`처럼 버그까지 결과에 섞지 않는다.
+- 계속해도 소용없는 실패(`AuthenticationError`, `PermissionDeniedError`, `NotFoundError`, `EnforcedSpendLimitReachedError`)를 만나면 **남은 일을 시작하지 않고** 그 예외를 드러낸다.
+- `pacer`가 있으면 일 하나를 시작하기 전마다 `await pacer.wait()`를 한 번 부른다. 1분에 보낼 수를 고르게 하는 데 쓴다.
+
+### 2-6. `assistant.py` v1
+
+| 이름 | 뜻 |
+|---|---|
+| `VERSION` | `"v1"` |
+| `Reply(text, source, result=None, failure=None)` | 고칠 수 없는 데이터 클래스. `text`는 고객에게 보일 글. `source`는 `model`(모델의 답), `fallback`(대신 쓴 모델의 답), `notice`(정해 둔 안내). `result`는 답을 받았다면 그 `CallResult`. `failure`는 안내를 보였다면 그 이유이고 **개발자가 본다** |
+| `NOTICES: dict[str, str]` | 실패의 종류 → 안내. 네 종류가 모두 있다. `ours`와 `unusable`의 안내에는 "고객센터"가 들어 있다. `temporary`·`limit`의 안내는 `ours`의 안내와 다르다. `unusable`의 안내는 `reply_text()`가 쓸 수 없는 답에 보이는 안내와 같다 |
+| `async reply(client, question) -> Reply` | 고객의 질문에 답한다. API 오류와 마감 시간으로는 **예외를 내지 않는다** |
+
+| 상황 | `reply()`가 하는 일 | `source` | `failure` |
+|---|---|---|---|
+| 쓸 수 있는 답 | 그 답 | `model` | `None` |
+| 기본 모델이 `InternalServerError`나 `limit`인 `RateLimitError`로 실패 | `FALLBACK_MODEL`로 **한 번** 더 부른다. `MODEL`과 같으면 부르지 않는다. 이 호출의 `purpose`는 `assistant-v1-fallback` | 답을 받으면 `fallback` | |
+| API 오류, 마감 시간(`TimeoutError`) | `NOTICES[kind_of(e)]` | `notice` | `"종류: 예외 이름"` 예: `temporary: APIConnectionError` |
+| 쓸 수 없는 답 | `NOTICES[UNUSABLE]`. `result`에 그 결과를 담는다 | `notice` | `"unusable: 상태"` 예: `unusable: truncated` |
+| 그 밖의 예외(버그) | 안내로 숨기지 않고 드러낸다 | | |
+
+- 마감 시간 `DEADLINE_SECONDS`는 기본 모델과 대신 쓸 모델의 호출을 **모두 합쳐서** 건다.
+- 고객에게 보이는 `text`에 예외 이름, 상태 코드, 오류 메시지가 들어가지 않는다.
+- 기본 모델 호출의 `purpose`는 `f"assistant-{VERSION}"`. `SYSTEM`, `ask()`, `reply_text()`는 1-6 그대로 둔다.
+- `uv run assistant.py "질문"`은 `reply()`로 답한다. `Reply.text`를 보여 주고, 실패해도 종료 코드는 0이다. 그 아래에 개발자용 한 줄을 보여 준다(모양은 명세가 정한다).
 
 ## 3장. 대화와 스트리밍 — 초안
 
@@ -330,4 +421,5 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 
 | 무엇 | 언제 | 까닭 | 이어받는 것 |
 |---|---|---|---|
+| `uv run assistant.py`가 보여 주는 글 | 2장 | 실패해도 답해야 한다. `reply_text()`의 자리를 `reply()`가 잇는다 | `Reply.text`. 쓸 수 없는 답의 안내는 1장과 같다 |
 | `assistant.ask()`, `assistant.reply_text()` | 5장 | 도구를 쓰는 도우미는 질문 하나가 아니라 대화와 세션을 받는다 | `stream_reply()`와 `Reply.text` |

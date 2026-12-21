@@ -1,0 +1,147 @@
+"""2장 인수 테스트: 시간 제한과 재시도를 정하는 한 곳, call(client=), acall(), 재시도 횟수의 기록(약속 파일 2-1, 2-2).
+
+비동기 함수는 테스트 안에서 asyncio.run()으로 부른다. 확인 도구는 비동기 테스트 도구 없이 인수 테스트를 돌린다.
+"""
+import asyncio
+
+import anthropic
+import pytest
+
+import config
+import llm
+
+
+# ── 설정 ──────────────────────────────────────────────────────
+def test_new_settings_are_in_config():
+    assert config.TIMEOUT_SECONDS > 0 and 0 < config.CONNECT_TIMEOUT_SECONDS <= config.TIMEOUT_SECONDS
+    assert isinstance(config.MAX_RETRIES, int) and config.MAX_RETRIES >= 0
+    assert config.DEADLINE_SECONDS > 0
+    assert config.FALLBACK_MODEL in config.PRICES  # 단가가 없으면 장애가 난 날에야 ValueError를 만난다
+
+
+# ── 시간 제한과 재시도는 한 곳에서 ──────────────────────────────
+@pytest.mark.parametrize("make", ["make_client", "make_async_client"])
+def test_clients_take_timeout_and_retries_from_config(monkeypatch, make):
+    """config의 값을 쓸 때마다 읽는다. 값을 다른 곳에 복사해 두지 않는다."""
+    monkeypatch.setattr(config, "TIMEOUT_SECONDS", 17)
+    monkeypatch.setattr(config, "CONNECT_TIMEOUT_SECONDS", 3)
+    monkeypatch.setattr(config, "MAX_RETRIES", 4)
+    client = getattr(llm, make)()
+    assert client.max_retries == 4
+    assert (client.timeout.read, client.timeout.connect) == (17, 3)
+
+
+@pytest.mark.parametrize("make", ["make_client", "make_async_client"])
+def test_options_override_the_settings(make):
+    client = getattr(llm, make)(max_retries=0, timeout=90)
+    assert client.max_retries == 0 and client.timeout == 90
+
+
+def test_default_client_uses_the_same_settings():
+    client = llm.get_client()
+    assert client.max_retries == config.MAX_RETRIES
+    assert (client.timeout.read, client.timeout.connect) == (config.TIMEOUT_SECONDS, config.CONNECT_TIMEOUT_SECONDS)
+
+
+# ── 재시도는 SDK 한 층에서만 ────────────────────────────────────
+def test_sdk_retry_is_recorded(api, log):
+    api.fail(529, "overloaded_error")
+    api.say("살아났다")
+    result = llm.call("질문")
+    assert (result.text, result.retries) == ("살아났다", 1)
+    assert len(api.requests) == 2
+    assert len(log()) == 1 and log()[0]["retries"] == 1  # 다시 시도해도 기록은 한 줄
+
+
+def test_retry_happens_only_in_the_sdk(api, log):
+    """우리 코드가 한 번 더 감싸면 요청 수가 곱해진다."""
+    api.fail(529, "overloaded_error", times=50)
+    with pytest.raises(anthropic.OverloadedError):
+        llm.call("질문")
+    assert len(api.requests) == config.MAX_RETRIES + 1
+    line = log()[-1]
+    assert len(log()) == 1 and line["ok"] is False and line["cost_usd"] is None
+    assert line["retries"] == config.MAX_RETRIES
+
+
+def test_our_mistake_is_not_retried(api):
+    api.fail(400, "invalid_request_error", times=5)
+    with pytest.raises(anthropic.BadRequestError):
+        llm.call("질문")
+    assert len(api.requests) == 1
+
+
+def test_successful_call_without_retry_records_zero(api, log):
+    api.say("답")
+    assert llm.call("질문").retries == 0 and log()[0]["retries"] == 0
+
+
+def test_call_uses_the_given_client(api):
+    """client를 넘기면 그 클라이언트로 보낸다. 재시도를 끈 클라이언트라면 한 번만 보낸다."""
+    api.fail(529, "overloaded_error", times=5)
+    with pytest.raises(anthropic.OverloadedError):
+        llm.call("질문", client=llm.make_client(max_retries=0))
+    assert len(api.requests) == 1
+
+
+# ── acall() ──────────────────────────────────────────────────
+async def _acall(*args, **kwargs):
+    async with llm.make_async_client() as client:
+        return await llm.acall(client, *args, **kwargs)
+
+
+def test_acall_sends_and_records_like_call(api, log):
+    api.say("비동기 답")
+    result = asyncio.run(_acall("질문", system="규칙", purpose="test-acall"))
+    assert isinstance(result, llm.CallResult) and result.text == "비동기 답" and result.usable
+    assert api.requests[0]["system"] == "규칙"
+    assert api.requests[0]["messages"] == [{"role": "user", "content": "질문"}]
+    assert (log()[0]["purpose"], log()[0]["ok"], log()[0]["retries"]) == ("test-acall", True, 0)
+
+
+def test_acall_retries_in_the_sdk(api, log):
+    api.fail(429, "rate_limit_error")
+    api.say("답")
+    assert asyncio.run(_acall("질문")).retries == 1
+    assert len(api.requests) == 2 and len(log()) == 1
+
+
+def test_acall_failure_is_recorded_and_raised_as_is(api, log):
+    api.fail(400, "invalid_request_error")
+    with pytest.raises(anthropic.BadRequestError):
+        asyncio.run(_acall("질문"))
+    line = log()[0]
+    assert (line["ok"], line["error_type"], line["status_code"], line["cost_usd"]) == (
+        False, "BadRequestError", 400, None)
+
+
+def test_acall_checks_before_sending(api, log):
+    """call()과 같은 검사를 거친다. 막힌 요청은 보내지도, 기록하지도 않는다."""
+    with pytest.raises(ValueError):
+        asyncio.run(_acall("질문", model="claude-단가-없는-모델"))
+    with pytest.raises(ValueError):
+        asyncio.run(_acall("질문", stream=True))
+    assert api.requests == [] and log() == []
+
+
+def test_acall_counts_toward_the_call_limit(api, monkeypatch):
+    monkeypatch.setattr(config, "MAX_CALLS_PER_RUN", 0)
+    with pytest.raises(llm.CallLimitError):
+        asyncio.run(_acall("질문"))
+    assert api.requests == []
+
+
+def test_cancelled_acall_is_recorded_with_unknown_cost(api, log):
+    """마감 시간에 걸려 끊은 호출도 남긴다. 서버는 이미 답을 만들고 있었을 수 있다."""
+    api.hang(3)
+
+    async def ask_with_deadline():
+        async with llm.make_async_client() as client:
+            async with asyncio.timeout(0.3):
+                await llm.acall(client, "질문")
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(ask_with_deadline())
+    assert len(log()) == 1
+    line = log()[0]
+    assert line["ok"] is False and line["cost_usd"] is None and line["input_tokens"] is None

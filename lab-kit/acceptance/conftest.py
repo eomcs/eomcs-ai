@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -38,14 +39,20 @@ class FakeAPI:
                     self.close_connection = True
                     self.connection.close()
                     return
+                if reply.get("hang"):          # 한참 아무것도 보내지 않는다. 그사이 클라이언트가 끊을 수 있다
+                    time.sleep(reply["hang"])
                 data = json.dumps(reply["body"], ensure_ascii=False).encode()
-                self.send_response(reply["status"])
-                self.send_header("content-type", "application/json")
-                self.send_header("content-length", str(len(data)))
-                self.send_header("request-id", "req_fake")
-                self.send_header("retry-after-ms", "1")  # SDK가 다시 시도할 때 오래 기다리지 않게 한다
-                self.end_headers()
-                self.wfile.write(data)
+                try:
+                    self.send_response(reply["status"])
+                    self.send_header("content-type", "application/json")
+                    self.send_header("content-length", str(len(data)))
+                    self.send_header("request-id", "req_fake")
+                    if reply.get("wait_ms", 1) is not None:  # SDK가 다시 시도하기 전에 기다릴 시간
+                        self.send_header("retry-after-ms", str(reply.get("wait_ms", 1)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                except (BrokenPipeError, ConnectionError):
+                    self.close_connection = True  # 기다리다 지친 클라이언트가 먼저 끊었다
 
             def log_message(self, *args) -> None:
                 pass
@@ -69,14 +76,24 @@ class FakeAPI:
             content = [] if text is None else [{"type": "text", "text": text}]
         self._replies.append(self._message(content, stop_reason, usage))
 
-    def fail(self, status: int, error_type: str, message: str = "가짜 오류", *, times: int = 1) -> None:
-        """다음 요청에 오류로 답한다. SDK가 다시 시도하는 오류라면 times를 넉넉히 준다."""
-        body = {"type": "error", "error": {"type": error_type, "message": message}, "request_id": "req_fake"}
-        self._replies += [{"status": status, "body": body}] * times
+    def fail(self, status: int, error_type: str, message: str = "가짜 오류", *, times: int = 1,
+             code: str | None = None, wait_ms: int | None = 1) -> None:
+        """다음 요청에 오류로 답한다. SDK가 다시 시도하는 오류라면 times를 넉넉히 준다.
+
+        code는 error.details.error_code(예: 월 지출 상한의 "enforced_spend_limit_reached").
+        wait_ms는 retry-after-ms 헤더로 알려 줄 대기 시간이다. None이면 알려 주지 않는다.
+        """
+        error = {"type": error_type, "message": message} | ({"details": {"error_code": code}} if code else {})
+        body = {"type": "error", "error": error, "request_id": "req_fake"}
+        self._replies += [{"status": status, "body": body, "wait_ms": wait_ms}] * times
 
     def drop(self, *, times: int = 1) -> None:
         """답하지 않고 연결을 끊는다."""
         self._replies += [{"drop": True}] * times
+
+    def hang(self, seconds: float, text: str = "늦은 답", *, times: int = 1) -> None:
+        """seconds 동안 아무것도 보내지 않다가 답한다. 그 전에 클라이언트가 끊으면 답하지 않는다."""
+        self._replies += [self._message([{"type": "text", "text": text}]) | {"hang": seconds}] * times
 
     def reset(self) -> None:
         self.requests.clear()
