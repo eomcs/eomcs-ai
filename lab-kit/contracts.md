@@ -245,7 +245,7 @@ async def run_all(items, work, *, concurrency: int = 5, pacer=None) -> list
 | 쓸 수 없는 답 | `NOTICES[UNUSABLE]`. `result`에 그 결과를 담는다 | `notice` | `"unusable: 상태"` 예: `unusable: truncated` |
 | 그 밖의 예외(버그) | 안내로 숨기지 않고 드러낸다 | | |
 
-- 마감 시간 `DEADLINE_SECONDS`는 기본 모델과 대신 쓸 모델의 호출을 **모두 합쳐서** 건다.
+- 마감 시간 `DEADLINE_SECONDS`는 기본 모델과 대신 쓸 모델의 호출을 **모두 합쳐서** 건다. 대신 쓸 모델로 바꿀 때 마감을 새로 시작하지 않는다. 기본 모델에서 쓴 시간만큼 대신 쓸 모델이 쓸 수 있는 시간이 준다.
 - 고객에게 보이는 `text`에 예외 이름, 상태 코드, 오류 메시지가 들어가지 않는다.
 - 기본 모델 호출의 `purpose`는 `f"assistant-{VERSION}"`. `SYSTEM`, `ask()`, `reply_text()`는 1-6 그대로 둔다.
 - `uv run assistant.py "질문"`은 `reply()`로 답한다. `Reply.text`를 보여 주고, 실패해도 종료 코드는 0이다. 그 아래에 개발자용 한 줄을 보여 준다(모양은 명세가 정한다).

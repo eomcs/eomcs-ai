@@ -43,6 +43,15 @@ def shown_safely(answer: assistant.Reply) -> None:
     assert not LEAKS.search(answer.text), f"고객에게 개발자용 정보가 보인다: {answer.text}"
 
 
+@pytest.fixture(autouse=True)
+def _common_deadline(monkeypatch):
+    """학습자가 정한 마감 시간과 상관없이 같은 결과가 나오게 한다. 마감을 시험하는 테스트는 따로 줄인다.
+
+    마감이 짧으면 SDK가 재시도를 기다리는 사이에 먼저 끊겨, 마감과 관계없는 테스트의 요청 수와 안내가 바뀐다.
+    """
+    monkeypatch.setattr(config, "DEADLINE_SECONDS", 30)
+
+
 # ── 이름 ──────────────────────────────────────────────────────
 def test_names_and_notices():
     assert assistant.VERSION == "v1"
@@ -181,6 +190,26 @@ def test_deadline_covers_the_fallback_too(api, monkeypatch):
     answer = ask()
     assert (answer.source, answer.failure) == ("notice", "temporary: TimeoutError")
     assert models_called(api)[-1] == config.FALLBACK_MODEL
+
+
+def test_deadline_is_shared_by_both_models(api, log, monkeypatch):
+    """두 모델이 마감 시간 하나를 나눠 쓴다. 대신 쓸 모델로 바꿀 때 마감을 새로 시작하지 않는다.
+
+    마감은 1초다. 기본 모델은 529를 세 번 받으며 재시도 사이에 0.35초씩 두 번 기다린다(약 0.7초).
+    대신 쓸 모델은 429를 받고 0.6초 뒤에 다시 와야 답을 받는다. 어느 한쪽만 보면 1초 안이지만
+    합치면 약 1.3초라 넘는다. 모델마다 마감을 새로 걸면 이 답이 고객에게 보인다.
+    """
+    monkeypatch.setattr(config, "DEADLINE_SECONDS", 1.0)
+    monkeypatch.setattr(config, "MAX_RETRIES", 2)
+    api.fail(529, "overloaded_error", wait_ms=350, times=3)
+    api.fail(429, "rate_limit_error", wait_ms=600)
+    api.say("늦게 온 대신 답")
+    answer = ask()
+    assert (answer.text, answer.source, answer.failure) == (
+        assistant.NOTICES[TEMPORARY], "notice", "temporary: TimeoutError")
+    assert models_called(api) == [config.MODEL] * 3 + [config.FALLBACK_MODEL]
+    line = log()[-1]  # 끊은 폴백 호출도 기록에 남고, 비용은 모름이다
+    assert (line["purpose"], line["ok"], line["cost_usd"]) == ("assistant-v1-fallback", False, None)
 
 
 # ── 버그는 드러낸다 ────────────────────────────────────────────
