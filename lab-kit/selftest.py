@@ -93,7 +93,9 @@ def main() -> int:
             good = (done.returncode == 0) == passes and word in done.stdout
             wrong += not good
             print(f"{'맞음' if good else '틀림'}  {name} → {'통과' if done.returncode == 0 else '실패'}", flush=True)
-            if not good:
+            if good:  # 맞아도 도구가 실제로 낸 까닭 한 줄은 보인다. 학습자가 예상한 까닭과 맞춰 본다
+                print("      " + next(line.strip() for line in done.stdout.splitlines() if word in line), flush=True)
+            else:
                 print("      " + (done.stdout + done.stderr).strip().replace("\n", "\n      "))
             return done.stdout
 
