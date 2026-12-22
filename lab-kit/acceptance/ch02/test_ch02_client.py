@@ -132,6 +132,7 @@ def test_acall_retries_in_the_sdk(api, log):
     api.say("답")
     assert asyncio.run(_acall("질문")).retries == 1
     assert len(api.requests) == 2 and len(log()) == 1
+    assert log()[0]["retries"] == 1  # 반환값과 기록이 같은 횟수를 말한다
 
 
 def test_acall_failure_is_recorded_and_raised_as_is(api, log):

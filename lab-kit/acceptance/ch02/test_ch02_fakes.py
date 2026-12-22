@@ -61,10 +61,21 @@ def test_failures_raise_what_the_real_api_would(api, reply, error, sent):
     assert api.requests == []
 
 
-def test_error_codes_and_waits_are_sent():
-    fake = fakes.FakeAPI(fakes.error(429, "rate_limit_error", code="enforced_spend_limit_reached", wait_ms=None))
-    with pytest.raises(anthropic.EnforcedSpendLimitReachedError):
+@pytest.mark.parametrize("reply, error, wait", [
+    (fakes.RATE_LIMITED, anthropic.RateLimitError, "1"),
+    (fakes.OVERLOADED, anthropic.OverloadedError, "1"),
+    (fakes.SPEND_LIMIT, anthropic.EnforcedSpendLimitReachedError, None),
+    (fakes.error(429, "rate_limit_error", code="enforced_spend_limit_reached", wait_ms=None),
+     anthropic.EnforcedSpendLimitReachedError, None),
+    (fakes.error(429, "rate_limit_error", wait_ms=3_600_000), anthropic.RateLimitError, "3600000"),
+], ids=["429", "529", "월 지출 상한", "wait_ms=None", "한 시간"])
+def test_error_codes_and_waits_are_sent(reply, error, wait):
+    """오류 코드와 retry-after-ms 헤더를 약속대로 보낸다. 월 지출 상한과 wait_ms=None에는 헤더가 없다.
+    재시도를 끄고 받은 응답의 헤더를 보므로, 한 시간을 기다리라는 응답도 실제로 기다리지 않는다."""
+    fake = fakes.FakeAPI(reply)
+    with pytest.raises(error) as caught:
         llm.call("질문", client=fake.client(max_retries=0))
+    assert caught.value.response.headers.get("retry-after-ms") == wait
 
 
 def test_replies_come_in_order_and_the_last_one_repeats():
@@ -108,3 +119,19 @@ def test_async_client_and_delay(api):
     assert result.text == "비동기 답" and len(fake.requests) == 1
     assert elapsed >= 0.2  # 답하기 전에 기다렸다
     assert api.requests == []
+
+
+def test_fake_clients_need_no_real_key(api, monkeypatch):
+    """작업 폴더에는 키가 없다. 가짜 클라이언트는 가짜 키를 직접 넘겨 인증 환경 변수나 .env 없이도 답을 받는다.
+    다른 인수 테스트는 공통 준비 코드가 환경 변수에 가짜 키를 넣어 주므로, 여기서는 그 키를 지우고 본다."""
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    fake = fakes.FakeAPI(fakes.ok("키 없이 받은 답"))
+    assert llm.call("질문", client=fake.client()).text == "키 없이 받은 답"
+
+    async def ask():
+        async with fake.async_client() as client:
+            return await llm.acall(client, "질문")
+
+    assert asyncio.run(ask()).text == "키 없이 받은 답"
+    assert len(fake.requests) == 2 and api.requests == []

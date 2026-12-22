@@ -209,12 +209,12 @@ async def acall(client: anthropic.AsyncAnthropic, messages: str | list[dict], *,
 | 이름 | 뜻 |
 |---|---|
 | `ok(text="가짜 답", stop_reason="end_turn")` | 200 응답. `text`가 비면 `content`가 빈 목록이다 |
-| `error(status, error_type, *, code=None, wait_ms=1)` | 오류 응답. `code`는 `error.details.error_code`. `wait_ms`는 `retry-after-ms` 헤더로 알려 줄 대기 시간이고, `None`이면 알려 주지 않는다 |
+| `error(status, error_type, *, code=None, wait_ms=1)` | 오류 응답. `code`는 `error.details.error_code`. `wait_ms`는 `retry-after-ms` 헤더로 알려 줄 대기 시간이고(`"1"`, `"3600000"`처럼 밀리초), `None`이면 헤더를 넣지 않는다 |
 | `RATE_LIMITED`, `SPEND_LIMIT`, `OVERLOADED` | 429, 월 지출 상한의 429(`enforced_spend_limit_reached`, 대기 시간을 알려 주지 않는다), 529 |
 | `TIMEOUT`, `DISCONNECTED` | 응답 대신 낼 시간 초과, 연결 실패 |
 | `FakeAPI(*replies, delay=0.0)` | 정해 둔 응답을 차례로 돌려주고, 다 쓰면 마지막 응답을 되풀이한다. `delay`는 비동기 클라이언트가 답하기 전에 기다리는 시간(초) |
 | `FakeAPI.requests` | 받은 HTTP 요청(`httpx2.Request`)의 목록. 시간 초과나 연결 실패로 답한 요청도 들어 있다 |
-| `FakeAPI.client(**options)`, `.async_client(**options)` | 이 가짜와 이야기하는 진짜 SDK 클라이언트. `llm.make_client()`·`make_async_client()`로 만들어 우리 시간 제한과 재시도가 그대로 걸린다 |
+| `FakeAPI.client(**options)`, `.async_client(**options)` | 이 가짜와 이야기하는 진짜 SDK 클라이언트. `llm.make_client()`·`make_async_client()`로 만들어 우리 시간 제한과 재시도가 그대로 걸린다. 실습용 가짜 키를 **직접** 넘긴다. 인증 환경 변수나 `.env`가 없는 작업 폴더에서도 가짜 답을 받는다 |
 
 - 모델 이름을 적어도 되는 맨 위 모듈은 `config.py`와 `fakes.py`뿐이다.
 
