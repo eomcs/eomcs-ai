@@ -225,7 +225,8 @@ async def run_all(items, work, *, concurrency: int = 5, pacer=None) -> list
 ```
 
 - `work(item)`은 코루틴 함수다. 동시에 `concurrency`개까지만 실행한다.
-- 결과는 `items`의 **차례 그대로**다. API 오류(`anthropic.APIError`)나 `TimeoutError`로 실패한 자리에는 그 예외가 들어가고 나머지는 계속한다.
+- 동시 실행 수가 1이면 `items`의 차례대로 한 건씩 **시작한다**.
+- 동시 실행 수와 관계없이 결과는 `items`의 **차례 그대로**다. API 오류(`anthropic.APIError`)나 `TimeoutError`로 실패한 자리에는 그 예외가 들어가고 나머지는 계속한다.
 - 그 밖의 예외는 결과에 넣지 않고 **드러낸다**(`ExceptionGroup`에 싸여도 된다). `asyncio.gather(…, return_exceptions=True)`처럼 버그까지 결과에 섞지 않는다.
 - 계속해도 소용없는 실패(`AuthenticationError`, `PermissionDeniedError`, `NotFoundError`, `EnforcedSpendLimitReachedError`)를 만나면 **남은 일을 시작하지 않고** 그 예외를 드러낸다.
 - `pacer`가 있으면 일 하나를 시작하기 전마다 `await pacer.wait()`를 한 번 부른다. 1분에 보낼 수를 고르게 하는 데 쓴다. 동시 실행 자리를 **얻은 뒤**, 일을 시작하기 **바로 전에** 기다린다. 일을 마친 뒤나 처음에 몰아서, 또는 자리를 얻기 전에 기다리면 기다린 횟수는 같아도 요청이 몰려 나간다.

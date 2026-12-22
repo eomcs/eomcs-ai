@@ -128,7 +128,8 @@ def test_hopeless_failure_stops_the_rest(api, status, error_type, code, error):
 
     assert any(isinstance(e, error) for e in raised(ask_all()))
     assert len(api.requests) == 1
-    assert started == [0]  # 첫 번째 일만 시작했다
+    assert started == [0], ("[0, 1]처럼 둘 이상이면 소용없는 실패 뒤에도 멈추지 못한 것이다. "
+                            "[5]처럼 다른 번호 하나면 동시 1건인데 items의 차례대로 시작하지 않은 것이다(약속 2-5)")
 
 
 # ── 속도 조절 ──────────────────────────────────────────────────
