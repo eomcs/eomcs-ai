@@ -71,10 +71,13 @@ def test_failures_raise_what_the_real_api_would(api, reply, error, sent):
 ], ids=["429", "529", "월 지출 상한", "wait_ms=None", "한 시간"])
 def test_error_codes_and_waits_are_sent(reply, error, wait):
     """오류 코드와 retry-after-ms 헤더를 약속대로 보낸다. 월 지출 상한과 wait_ms=None에는 헤더가 없다.
-    재시도를 끄고 받은 응답의 헤더를 보므로, 한 시간을 기다리라는 응답도 실제로 기다리지 않는다."""
+    재시도를 끄고 받은 응답의 헤더를 보므로, 한 시간을 기다리라는 응답도 실제로 기다리지 않는다.
+    재시도가 정말 꺼졌는지 보내기 전에 확인한다. 꺼지지 않았다면 SDK가 정말로 한 시간을 잔다."""
     fake = fakes.FakeAPI(reply)
+    client = fake.client(max_retries=0)
+    assert client.max_retries == 0, "헤더 검사 전에 가짜 클라이언트의 재시도를 꺼야 한다(max_retries=0이 다른 값으로 바뀌었다)"
     with pytest.raises(error) as caught:
-        llm.call("질문", client=fake.client(max_retries=0))
+        llm.call("질문", client=client)
     assert caught.value.response.headers.get("retry-after-ms") == wait
 
 
