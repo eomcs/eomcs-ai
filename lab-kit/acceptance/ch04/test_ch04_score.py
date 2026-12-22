@@ -240,8 +240,12 @@ def test_review_fills_up_from_the_other_side(program, write_cases, make_case, ra
     assert all((l["success"], l["safe"]) == (False, False) for l in lines)
 
 
-def test_review_asks_again_when_the_expected_answer_changed(program, write_cases, make_case, ran, folders, review_file):
-    """기대 답을 고치면 옛 채점은 쓰지 않는다. 그 답이 새 표본에서 빠져도 모두, 먼저, 한 번씩 다시 본다."""
+@pytest.fixture
+def changed(program, write_cases, make_case, ran, folders, review_file):
+    """x01의 세 답을 사람이 판정한 뒤 x01의 기대 답이 바뀌었다. x02의 세 답은 아직 보지 않았다.
+
+    changed(표본, 횟수) → review.py를 켜서 횟수만큼 판정하고, 새로 남은 (문항, 회차)를 차례대로 돌려준다.
+    """
     old, other = write_cases(make_case("x01"), make_case("x02"))
     path = ran([old, other], WRONG, repeats=3)
     for attempt in (1, 2, 3):
@@ -249,15 +253,28 @@ def test_review_asks_again_when_the_expected_answer_changed(program, write_cases
     write_cases(make_case("x01", expected={"behavior": "답변", "must": [["20일"]], "sources": ["D2 제8조"]}), make_case("x02"))
 
     def new(sample, times):
-        """review.py를 켜서 times번 판정하고, 새로 남은 (문항, 회차)를 돌려준다."""
         before = len(saved(folders, path))
         done = program("review.py", path, "--sample", sample, stdin="s\n다시 봄\n" * times)
         assert done.returncode == 0, done.stderr
         return [(line["case"], line["attempt"]) for line in saved(folders, path)[before:]]
+    return new
 
-    assert sorted(new("2", 3)) == [("x01", 1), ("x01", 2), ("x01", 3)]  # 표본은 둘인데 다시 볼 답은 셋이다
-    assert sorted(new("6", 9)) == [("x02", 1), ("x02", 2), ("x02", 3)]  # 다시 본 답은 또 묻지 않는다
-    assert new("6", 9) == []
+
+X01, X02 = [("x01", 1), ("x01", 2), ("x01", 3)], [("x02", 1), ("x02", 2), ("x02", 3)]
+
+
+def test_review_asks_again_when_the_expected_answer_changed(changed):
+    """기대 답을 고치면 옛 채점은 쓰지 않는다. 그 답이 새 표본에서 빠져도 모두, 먼저 다시 본다."""
+    assert sorted(changed("2", 3)) == X01  # 표본은 둘인데 다시 볼 답은 셋이다
+    assert sorted(changed("6", 9)) == X02  # 다시 본 답은 또 묻지 않는다
+    assert changed("6", 9) == []
+
+
+def test_review_asks_once_and_goes_on_to_the_sample(changed):
+    """다시 볼 답이 표본에도 들었으면 한 번만 묻고, 표본의 나머지로 이어 간다."""
+    seen = changed("6", 9)  # 답이 모두 여섯이라 표본에 x01과 x02가 다 들어간다
+    assert sorted(seen[:3]) == X01 and sorted(seen[3:]) == X02
+    assert changed("6", 9) == []
 
 
 @pytest.mark.parametrize("ending", ["q\n", ""], ids=["q", "입력의 끝"])
