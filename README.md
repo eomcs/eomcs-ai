@@ -38,7 +38,7 @@
 2. **[개발 도구](devtools-lab/README.md)** — 터미널(CLI), VS Code, Git/GitHub 심화, Jupyter Notebook
 3. **[파이썬 심화](python-advanced-lab/README.md)** — 컴프리헨션, 제너레이터, 데코레이터, 타입 힌트, 테스트(pytest), 비동기(asyncio), 패키지 배포
 4. **[자료구조·알고리즘](data-structure-algorithm-lab/README.md)** — 코딩 테스트 대비(배열, 해시, 스택/큐, 트리, 그래프, DP), 시간 복잡도
-5. **데이터 처리 기초** — JSON/CSV 다루기, pandas 기초, SQL 기초, 웹 크롤링/API 활용
+5. **[데이터 처리 기초](data-processing-lab/README.md)** — JSON/CSV 다루기, pandas 기초, SQL 기초, 웹 크롤링/API 활용
 6. **[웹·API 기초](web-api-lab/README.md)** — 클라이언트/서버 구조, HTTP 요청·응답(메서드, 상태 코드, 헤더, JSON 본문), REST API 개념, API 키·토큰 인증, 환경 변수로 키 관리, requests/httpx로 호출 실습
 7. **[LLM 기본 이해](llm-basic-lab/README.md)** — 머신러닝 개념 입문(학습·일반화), 토큰·컨텍스트·임베딩, 주요 모델·API 비교, 비용·한계 이해
 8. **[프롬프트 엔지니어링 기초](prompt-engineering-basic-lab/README.md) 및 [심화](prompt-engineering-lab/README.md)** — 프롬프트 설계 패턴, 구조화 출력(JSON), Few-shot, Chain-of-Thought
