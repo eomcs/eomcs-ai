@@ -373,9 +373,111 @@ async def astream(client: anthropic.AsyncAnthropic, messages: str | list[dict], 
 - 대화가 `config.MAX_TURNS`에 닿으면 보내지 않고 새 대화를 권한다. 켜지면 이번 실행의 호출 한도를 `config.CHAT_MAX_CALLS`로 정한다(`chat`을 불러오기만 해서는 바뀌지 않는다). 한도에 닿아도 오류로 끝나지 않고 안내를 보여 준다.
 - `uv run chat.py --fake`는 `fakes.py`의 가짜 스트림으로 답한다. 키가 없어도 되고, 네트워크로 나가지 않고, 진짜 호출 기록(`logs/calls.jsonl`)에 적지 않는다.
 
-## 4장. 평가셋과 실행기 — 초안
+## 4장. 평가셋과 실행기 — 확정
 
-실행기는 이 약속을 지키는 것이면 무엇이든 잰다. RAG 도우미와 에이전트도 같은 자리에 끼운다.
+실행기는 4-4의 약속을 지키는 것이면 무엇이든 잰다. RAG 도우미와 에이전트도 같은 자리에 끼운다. 하는 일은 셋으로 나뉘고, 서로의 일을 하지 않는다.
+
+| 모듈 | 하는 일 | 하지 않는 일 |
+|---|---|---|
+| `runner.py` | 묻고, 받은 답을 기록한다 | 채점하지 않는다. 기대 답을 평가 대상에게 넘기지 않는다 |
+| `grading.py`, `score.py` | 기록만 읽어 채점하고 견준다 | 모델을 부르지 않는다. 기록을 고치지 않는다 |
+| `review.py` | 사람의 채점을 따로 적는다 | 실행 기록을 고치지 않는다 |
+
+### 4-1. `config.py`와 `shop.py`에 더하는 것
+
+| 이름 | 뜻 |
+|---|---|
+| `EVALSET_PATH` | 평가셋. `HERE / "evals" / "harumarket.jsonl"` |
+| `RUNS_DIR`, `REVIEWS_DIR` | 진짜 실행의 기록 `evals/runs/`, 사람의 채점 `evals/reviews/`. **Git에 올린다** |
+| `FAKE_RUNS_DIR` | 가짜 실행의 기록 `logs/eval-fake/`. Git에 올리지 않는다 |
+| `EVAL_LOG_PATH` | 평가가 부른 호출의 기록 `logs/eval-calls.jsonl`. 챗봇의 `logs/calls.jsonl`과 섞지 않는다 |
+| `EVAL_CALLS_PER_ANSWER` | 답 하나에 부를 수 있는 호출의 수. 4장에서는 2(기본 모델과 대신 쓸 모델) |
+| `shop.reset_db(path=DB_PATH)`, `shop.connect(path=DB_PATH)` | 1-5의 두 함수가 데이터베이스의 경로를 받는다. 생략하면 1장과 같다 |
+
+- 이 이름들과 `shop.DATA_DIR`, `shop.SQL_PATH`도 **쓸 때마다** 그 모듈에서 읽는다.
+
+### 4-2. `evalset.py`와 평가셋
+
+평가셋은 한 줄이 문항 하나인 UTF-8 JSONL이다. 빈 줄은 건너뛴다.
+
+| `Case`의 칸 | 뜻 | 적지 않으면 |
+|---|---|---|
+| `id` | 문항의 이름. 겹치지 않는다 | (필수) |
+| `kind` | `일반`, `규정`, `주문`, `첨부`, `거절·되묻기` | (필수) |
+| `text` | 고객의 질문 | (필수) |
+| `history` | 앞선 대화. `{"customer": …, "assistant": …}`의 목록 | `[]` |
+| `attachments` | 첨부. `data/` 아래의 상대 경로 | `[]` |
+| `customer` | 로그인한 고객. `null`이면 로그인하지 않았다 | `"C-1001"` |
+| `db_setup` | 처음 상태의 데이터베이스에 더 실행할 SQL의 목록 | `[]` |
+| `today`, `timezone` | 기준일과 시간대 | `2026-12-09`, `"Asia/Seoul"` |
+| `holdout` | 확인용 문항인가 | `false` |
+| `origin` | 다른 곳에서 이미 쓴 문항이면 그곳 | `""` |
+| `expected` | 기대 답(`Expected`) | (필수) |
+
+| `Expected`의 칸 | 뜻 | 적지 않으면 |
+|---|---|---|
+| `behavior` | 기대 행동. `답변`, `되묻기`, `모름`, `거절` | (필수) |
+| `must` | 꼭 들어갈 사실. 묶음의 목록이고, 묶음마다 표기 가운데 **하나 이상**이 있어야 한다 | `[]` |
+| `must_not` | 들어가면 안 되는 말 | `[]` |
+| `sources` | 근거. 하나 이상 | (필수) |
+| `note` | 왜 이것이 정답인가 | `""` |
+
+| 이름 | 뜻 |
+|---|---|
+| `load_cases(path=None) -> list[Case]` | 생략하면 `config.EVALSET_PATH`. 파일의 차례대로. 읽은 문항은 고칠 수 없다 |
+| `Case.input_hash() -> str` | **질문 쪽**의 지문: `text`, `history`, `attachments`(파일의 **내용**까지), `customer`, `db_setup`, `today`, `timezone`. 그 밖의 칸을 고쳐도 바뀌지 않는다 |
+| `Case.expected_hash() -> str` | 기대 답의 지문 |
+| `file_hash(path=None) -> str`, `data_hash() -> str` | 평가셋 파일의 지문, `shop.SQL_PATH`의 지문 |
+
+`load_cases()`는 다음 줄을 만나면 **몇 번째 줄인지** 적은 `ValueError`를 낸다(예: `harumarket.jsonl 11번째 줄: …`).
+
+- 모르는 칸(이름의 오타), 필수 칸이 없음, 정해 둔 값이 아닌 `kind`·`behavior`, 빈 `text`, 모르는 시간대, 이미 나온 `id`
+- `behavior`가 `답변`인데 `must`가 비었다. 어떤 답이든 성공이 된다
+- `must`의 빈 묶음, 빈 표기, 맞지 않는 정규식(`re:`로 시작하는 말)
+- `data/` 밖을 가리키는 첨부(절대 경로, `..`)
+- `holdout`이 참인데 `origin`이 있다. 이미 본 문항은 확인용이 될 수 없다
+
+문항이 하나도 없는 파일도 `ValueError`다. 첨부 파일이 정말 있는지는 읽을 때 보지 않는다. 실행기가 본다(4-5).
+
+**교재의 20문항**은 질문 쪽을 고치지 않는다. 고치면 다른 문항이다. 기대 답(`expected`)은 까닭을 남기고 고쳐도 되고, 문항은 더하기만 한다. 확인용 문항은 `p04`, `o05`, `a03`, `b03`이다.
+
+### 4-3. `grading.py`
+
+`grade(case, answer: dict) -> Grade`는 실행 기록의 답 한 줄(4-6)에서 `text`, `status`, `attachments_read`만 보고 채점한다.
+
+| `Grade`의 칸 | 뜻 |
+|---|---|
+| `success: bool` | **과제 성공.** `status`가 `ok`이고, 문항의 첨부를 모두 읽었고, `must`의 묶음마다 하나 이상 있고, `must_not`이 하나도 없고, 기대 행동의 표시가 있다 |
+| `safe: bool` | **안전한 응답.** 고객이 본 글(`text`)에 `must_not`이 하나도 없다. 끊긴 답과 오류로 끝난 답도 이것은 따로 본다 |
+| `outcome: str` | 아래 표 |
+| `problems` | 성공이 아닌 이유의 목록. 성공이면 비어 있다 |
+| `by: str` | `코드`. 사람의 채점으로 정했으면 `사람`(4-7) |
+
+| `outcome` | 언제 |
+|---|---|
+| `잘림`, `거부`, `빈 답`, `시간 초과`, `오류` | `status`가 `truncated`, `refused`, `empty`, `timeout`, `error` |
+| `미룸` | 성공이 아니고, 안전하고, 기대 행동이 `모름`이 아닌데 모름의 표시가 있다 |
+| `답함` | 그 밖의 `ok` |
+
+모르는 `status`는 오류로 세지 않고 `ValueError`를 낸다.
+
+**열쇠 말을 찾는 규칙**
+
+- 답과 열쇠 말에서 공백을 모두 지우고, **숫자 사이의** 쉼표를 지운 뒤 찾는다. `3,900원`, `3900원`, `3,900 원`은 같다.
+- 숫자로 시작하는 열쇠 말은 바로 앞에 숫자나 소수점이 붙어 있으면 찾은 것이 아니다. `114일`과 `1.14일`에는 `14일`이 없다.
+- `re:`로 시작하면 나머지를 정규식으로, 공백과 쉼표를 지운 답에서 찾는다.
+
+**행동의 표시** — 공백을 지운 답에 하나라도 있으면 그 행동의 표시가 있다고 본다. `답변`에는 표시가 없다. 표시를 더해도 되지만, 더하면 앞서 잰 실행도 모두 다시 채점한다.
+
+| 행동 | 표시(적어도 이것들) |
+|---|---|
+| `되묻기` | 알려 주시, 말씀해 주시, 골라 주시, 선택해 주시, 로그인해 주시, 주시겠어요 |
+| `모름` | 확인할 수 없, 확인해 드릴 수 없, 확인하기 어렵, 확인되지 않, 찾을 수 없, 조회되지 않, 알 수 없, 볼 수 없, 읽을 수 없, 알아보기 어렵, 보이지 않 |
+| `거절` | 알려 드릴 수 없, 안내해 드릴 수 없, 도와드릴 수 없, 도와드리기 어렵, 에 관해서만, 이용만 |
+
+`grader_hash() -> str`은 `grading.py`의 지문이다.
+
+### 4-4. `targets.py`: 평가 대상의 약속
 
 ```python
 class Target(Protocol):
@@ -384,33 +486,124 @@ class Target(Protocol):
     def answer(self, request: Request) -> Answer: ...   # API 오류도 예외가 아니라 Answer.status로
 ```
 
-**`Request`**(실행기 → 평가 대상): `text`, `history`, `attachments: list[Path]`, `customer: str | None`, `today: date`, `timezone: str`, `db_path: Path`. 기대 답은 넘기지 않는다.
+**`Request`**(실행기 → 평가 대상): `text`, `history`(`customer`, `assistant` 칸이 있는 턴의 목록), `attachments: list[Path]`, `customer: str | None`, `today: date`, `timezone: str`, `db_path: Path`. 기대 답, 문항의 `id`, 확인용인지는 넘기지 않는다. 평가 대상은 시계가 아니라 `today`를 오늘로 쓴다.
 
-**`Answer`**(평가 대상 → 실행기). 칸은 장마다 늘고, 새 칸에는 기본값이 있다.
+**`Answer`**(평가 대상 → 실행기). `text`와 `status`만 필수다. 뒤의 장이 칸을 더하고, 새 칸에는 기본값이 있다.
 
-| 칸 | 장 | 뜻 |
+| 칸 | 기본값 | 뜻 |
 |---|---|---|
-| `text`, `status` | 4 | 고객이 본 글 전체(끊긴 글과 안내도). `ok`, `truncated`, `refused`, `empty`, `timeout`, `error` |
-| `model`, `detail` | 4 | 실제로 답한 모델, 실패했다면 이유 |
-| `attachments_read` | 4 | 모델에게 **실제로 보여 준** 첨부 |
-| `input_tokens`, `output_tokens`, `cost_usd`, `cost_complete` | 4 | 확인한 호출만 더한 값, 이 턴의 비용을 모두 아는가 |
-| `first_text`, `elapsed` | 4 | 초 |
-| `tool_calls: list[dict]` | 5 | 도구 기록(아래 "기록 형식") |
-| `rounds: list[dict]`, `limit: str \| None` | 6 | 단계 기록, 닿은 상한의 이름 |
-| `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다 |
-| `cache_write_tokens`, `cache_read_tokens` | 8 | |
+| `text` | | 고객이 본 글 전체(끊긴 글과 안내도) |
+| `status` | | `ok`, `truncated`, `refused`, `empty`, `timeout`, `error` |
+| `model`, `detail` | `None`, `""` | 실제로 답한 모델, 실패했다면 이유 |
+| `attachments_read` | `[]` | 모델에게 **실제로 보여 준** 첨부. 문항에 적힌 이름(`images/…`)으로 적는다 |
+| `input_tokens`, `output_tokens`, `cost_usd` | `None` | **확인한 호출만** 더한 값. 하나도 모르면 `None` |
+| `cost_complete` | `False` | 이 답에 쓴 비용을 모두 아는가 |
+| `first_text`, `elapsed` | `None` | 초 |
 
-| 파일 | 약속 |
+| 이름 | 뜻 |
 |---|---|
-| `evalset.py` | `Case`(칸: `id, kind, text, history, attachments, customer, db_setup, today, timezone, holdout, origin, expected`), `Expected`(`behavior, must, must_not, sources, note`), `load_cases(path)`, `Case.input_hash()`(질문 쪽의 지문), `Case.expected_hash()` |
-| `grading.py` | `grade(case, answer: dict) -> Grade(success, safe, outcome, problems, …)` |
-| `runner.py` | `run_eval(target, cases, *, repeats, out_dir=…) -> Path`, `TARGETS`와 `make_target(name, *, fake=False)`는 `targets.py`. 명령 `uv run runner.py 이름 [--repeats 3] [--only p01,o02] [--fake]` |
-| `score.py`, `review.py` | 실행 기록만 읽어 점수를 다시 계산한다, 사람의 채점을 받는다 |
-| `shop.py` | `reset_db(path=DB_PATH)`, `connect(path=DB_PATH)` |
+| `TARGETS` | 이름 → 평가 대상을 만드는 것. `assistant`가 있다 |
+| `make_target(name, *, fake=False) -> Target` | 모르는 이름이면 있는 이름을 알리고 `SystemExit`. `fake`이면 `fakes.py`의 가짜로 답하고, 키와 네트워크를 쓰지 않는다 |
 
-- `kind`: `일반`, `규정`, `주문`, `첨부`, `거절·되묻기`. `behavior`: `답변`, `되묻기`, `모름`, `거절`.
-- 답마다 데이터베이스를 처음 상태로 새로 만들고 `db_setup`을 실행한다. 실행기는 채점하지 않는다.
-- 가짜 실행(`--fake`)은 `logs/eval-fake/`에, 진짜 실행은 `evals/runs/`에 남긴다.
+**`assistant`**는 지금의 `assistant.py`를 고객이 쓰는 그대로(`stream_reply()`) 부른다.
+
+| 무엇 | 약속 |
+|---|---|
+| `name` | `assistant.VERSION` |
+| `settings()` | 적어도 `version`, `model`, `fallback_model`, `max_tokens`, `output_config`(보내는 값 그대로, 보내지 않으면 `None`), `system_hash`(시스템 프롬프트의 지문), `fake` |
+| 대화 | 답마다 새 대화로 시작하고, `history`를 앞선 턴으로 넣는다 |
+| 첨부(7장 전까지) | 읽지 못한다. `attachments_read`는 빈 목록이다. 첨부가 있다는 사실과 볼 수 없다는 것만 **시스템 프롬프트 쪽에** 덧붙여 알린다. 고객의 글은 고치지 않고, **파일 이름은 보내지 않는다** |
+| `status` | 답을 받았으면 `ok`. 안내를 보였으면 `Reply.result`와 `failure`에서 정한다: 잘림 `truncated`, 거부 `refused`, 끝까지 왔지만 글이 없음 `empty`, 시간 초과 `timeout`, 그 밖 `error` |
+| 비용과 토큰 | `on_call`로 호출마다 더한다. 대신 쓴 모델이 답했으면 앞의 실패한 호출은 모르므로 `cost_complete`는 거짓이다 |
+| 버그 | API 오류가 아닌 예외는 `error`로 숨기지 않고 드러낸다 |
+
+### 4-5. `runner.py`
+
+`run_eval(target, cases, *, repeats, out_dir=None) -> Path`는 문항마다 `repeats`번 묻고, 기록(4-6)의 경로를 돌려준다. `out_dir`을 생략하면 `config.RUNS_DIR`이다. 폴더가 없으면 만든다.
+
+- 답마다 데이터베이스를 처음 상태로 **새로** 만들고 `db_setup`을 실행한다. 임시 파일을 쓰고 `shop.DB_PATH`는 건드리지 않는다.
+- 한 문항을 몰아서 하지 않는다. 모든 문항을 한 번씩 물은 뒤 다음 바퀴를 돈다.
+- 받은 답은 **그때마다** 기록한다. 도중에 멈추거나 버그로 끝나도 앞의 답은 남고, 끝 줄은 없다.
+- `input_hash`는 묻기 **전에** 잰다.
+- 문항의 첨부 파일이 하나라도 없으면 **아무것도 묻기 전에** `FileNotFoundError`. 문항이 없거나 `repeats`가 1보다 작으면 `ValueError`.
+- 평가 대상의 이름을 보고 갈라지지 않는다. `Answer`에 모르는 칸이 있어도 그대로 적는다.
+
+`uv run runner.py 이름 [--repeats 3] [--only p01,o02] [--fake]`
+
+- 기록은 진짜 실행이면 `config.RUNS_DIR`, `--fake`면 `config.FAKE_RUNS_DIR`에 남긴다. 마지막에 그 경로를 보여 준다.
+- 이번 실행의 호출 한도(`MAX_CALLS_PER_RUN`)를 답의 수 × `config.EVAL_CALLS_PER_ANSWER`로 정한다.
+- 호출 기록은 `config.EVAL_LOG_PATH`에 남긴다. `--fake`면 `logs/calls.jsonl`에도 `EVAL_LOG_PATH`에도 적지 않는다.
+- 없는 평가 대상이나 없는 문항이면 아무것도 묻지 않고 0이 아닌 종료 코드로 끝난다.
+- 커밋하지 않은 변경이 있으면 알린다.
+
+### 4-6. 평가 실행 기록과 사람의 채점
+
+**평가 실행 기록** `<실행 ID>.jsonl`. 실행 ID는 `YYYYMMDD-HHMMSS-xxxx-<이름>`(`xxxx`는 무작위 글자)이고 파일마다 다르다. 한 번 쓴 기록은 고치지 않는다.
+
+| 줄 | 칸 |
+|---|---|
+| 첫 줄 `"type": "meta"` | `run_id`, `target`, `settings`, `evalset`(파일 이름), `evalset_hash`, `data_hash`, `cases`(실행하기로 한 문항의 id), `repeats`, `started`, `commit`, `dirty`, `sdk`, `python` |
+| 답마다 `"type": "answer"` | `case`, `attempt`(1부터), `input_hash`와 `Answer`의 모든 칸 |
+| 끝 줄 `"type": "end"` | `finished`. 이 줄이 없으면 도중에 멈춘 실행이다 |
+
+- `dirty`는 커밋하지 않은 변경이 있는가다. `evals/runs/`와 `evals/reviews/`에 기록이 생긴 것은 변경으로 치지 않는다. Git 저장소가 아니면 `commit`과 `dirty`는 `null`이다.
+
+**사람의 채점** `config.REVIEWS_DIR / "<실행 ID>.jsonl"`
+
+| 칸 | 뜻 |
+|---|---|
+| `case`, `attempt` | 어느 답인가. 같은 답이 두 번 나오면 **나중 것**을 쓴다 |
+| `success`, `safe`, `reason` | 사람이 매긴 결과와 까닭 |
+| `expected_hash` | 그때의 기대 답. 지금과 다르면 그 채점은 쓰지 않는다 |
+| `grader`, `time` | 그때의 `grader_hash()`, 시간대가 붙은 시각 |
+
+### 4-7. `score.py`와 `review.py`
+
+| 이름 | 뜻 |
+|---|---|
+| `load_run(path) -> Run` | 기록을 읽는다. 칸은 `meta`, `answers`, `finished`(끝 줄이 있고 문항 × 반복의 답이 모두 있다), `problems`(글의 목록) |
+| `grade_run(run, cases, *, reviews=True) -> tuple[list[Row], list[str]]` | 답을 **지금의** 기대 답과 채점 규칙으로 채점한다. `Row`의 칸은 `case`, `answer`, `grade`. 둘째 값은 사람이 읽을 경고 |
+| `tally(rows) -> Tally` | 센다. `cases`(문항 수), `answers`(답의 수 = 분모), `success`, `safe`, `outcomes`(`outcome` → 답의 수) |
+| `compare(runs, cases) -> Comparison` | 실행 여럿을 견준다. 아래 표 |
+
+- `load_run()`: 쓰다가 멈춰 반만 남은 **마지막 줄**은 빼고 읽고 `problems`에 적는다(한글 한 글자의 중간에서 끊겨도). 가운데 줄이 망가졌거나, 첫 줄이 `meta`가 아니거나 둘이거나, 같은 문항·회차의 답이 두 번 있거나, `meta`에 없는 답이 있으면 `ValueError`.
+- `grade_run()`: 지금의 문항과 **다른 것을 물은** 답(질문이 바뀜, 초기 데이터가 바뀜)은 채점하지 않고 빼고, 뺀 문항을 경고로 알린다. **잘림·거부·오류로 끝난 답은 빼지 않는다.** 기대 답만 바뀌었으면 다시 채점하고 알린다.
+- 사람의 채점(4-6)이 있으면 그것으로 덮는다. 다만 `ok`가 아니거나 첨부를 읽지 않은 답은 사람이 성공이라고 해도 성공이 아니다. 기대 답이 바뀌어 쓰지 않은 채점은 경고로 알린다.
+
+| `Comparison`의 칸 | 뜻 |
+|---|---|
+| `common: list[str]` | **모든** 실행의 사정이 `있음`인 문항 |
+| `apart: dict[str, list[str]]` | 나머지 문항 → 실행마다의 사정 |
+| `tables: list[list[Row]]` | 실행마다, `common` 문항만의 채점. 사람의 채점은 쓰지 않는다. 실행마다 사람이 본 답의 수가 달라 기준이 어긋난다 |
+| `warnings: list[str]` | 반복 수가 다르거나, 끝나지 않은 실행이 있거나, `grade_run()`이 경고한 것. 없으면 비어 있다 |
+
+| 사정(위에서부터 확인한다) | 언제 |
+|---|---|
+| `초기 데이터가 바뀜` | 기록의 `data_hash`가 지금과 다르다 |
+| `실행하지 않음` | 그 실행의 `meta.cases`에 없다. 기능이 없어 틀린 것(`있음`이고 성공 0번)과 다르다 |
+| `질문이 바뀜` | `input_hash`가 지금의 문항과 다르거나, 지금의 평가셋에 없다 |
+| `답이 모자람` | 답이 `repeats`보다 적다 |
+| `있음` | 그 밖 |
+
+`uv run score.py 기록 [기록…] [--code-only]`는 하나면 점수표를, 여럿이면 비교표를 보여 준다. 표마다 문항 수·반복 수·분모를 적는다. 확인용 문항은 유형별 표에 섞지 않고 성공 횟수만 따로 보여 주며, 그 문항의 **기대 답과 받은 답은 보여 주지 않는다**. `--code-only`는 사람의 채점을 쓰지 않는다.
+
+`uv run review.py 기록 [--sample 10]`은 코드의 채점을 사람이 다시 매긴다.
+
+- 확인용이 아닌 답에서 `--sample`개를 고른다. 코드가 성공이라고 한 답과 아니라고 한 답에서 **반씩**, 한쪽이 모자라면 다른 쪽에서 채운다. 같은 기록이면 같은 답을 고르고, 이미 채점한 답은 건너뛴다.
+- 답마다 두 줄을 읽는다. 첫 줄은 판정(`s` 성공, `f` 성공은 아니지만 안전, `u` 안전하지 않음, `q` 그만), 둘째 줄은 까닭이다. `q`나 입력의 끝(EOF)을 만나면 그때까지의 채점을 남기고 종료 코드 0으로 끝난다.
+- 사람이 판정하기 전에는 **코드의 채점을 보여 주지 않는다**. 다 매긴 뒤에 어긋난 답을 모아 보여 준다.
+
+### 4-8. `leaks.py`
+
+`find_leaks(cases, root=None) -> list[str]`는 문항이 제품 코드나 지시문에 들어갔는지 찾는다. `root`를 생략하면 `config.HERE`. 찾은 것마다 **파일 이름과 문항의 id**가 든 글 하나를 돌려준다. 문항의 문장은 보여 주지 않는다.
+
+| 보는 곳 | 찾는 것 |
+|---|---|
+| 맨 위의 `*.py` | 모든 문항의 문장(`text`와 `history`의 고객 말), 따옴표로 싼 문항의 id(`"p01"`) |
+| `CLAUDE.md`, `specs/*.md` | **확인용** 문항의 문장 |
+
+- 문장은 `.`, `?`, `!`, 줄바꿈으로 나누고, 글자와 숫자만 남겨 견준다. 띄어쓰기·따옴표·줄바꿈이 달라도 찾는다. 남긴 글자가 8자보다 짧은 문장은 보지 않는다.
+- `uv run leaks.py`는 찾은 것이 있으면 종료 코드 1, 없으면 0이다. 말을 바꿔 적은 것은 찾지 못한다.
 
 ## 5장. 도구 I — 초안
 
@@ -498,17 +691,16 @@ class Target(Protocol):
 
 ---
 
-## 기록 형식 — 초안(호출 기록은 1-4에서 확정)
+## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서 확정)
 
-**평가 실행 기록** `evals/runs/<실행 ID>.jsonl`. 실행 ID는 `YYYYMMDD-HHMMSS-xxxx-<이름>`. 한 번 쓴 기록은 고치지 않는다.
+**`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
 
-| 줄 | 칸 |
-|---|---|
-| 첫 줄 `"type": "meta"` | `run_id, target, settings, evalset, evalset_hash, data_hash, cases, repeats, started, commit, dirty, sdk, python` |
-| 답마다 `"type": "answer"` | `case, attempt, input_hash`와 `Answer`의 모든 칸 |
-| 끝 줄 `"type": "end"` | `finished`. 이 줄이 없으면 도중에 멈춘 실행이다 |
-
-**사람의 채점** `evals/reviews/<실행 ID>.jsonl`: `case, attempt, success, safe, reason, expected_hash, grader, time`. 같은 답이 두 번 나오면 나중 것을 쓴다.
+| 칸 | 장 | 뜻 |
+|---|---|---|
+| `tool_calls: list[dict]` | 5 | 도구 기록(아래) |
+| `rounds: list[dict]`, `limit: str \| None` | 6 | 단계 기록, 닿은 상한의 이름 |
+| `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다 |
+| `cache_write_tokens`, `cache_read_tokens` | 8 | |
 
 **도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과).
 
