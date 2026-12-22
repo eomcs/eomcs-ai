@@ -71,7 +71,7 @@ def get_client() -> anthropic.Anthropic
 class CallLimitError(Exception)
 ```
 
-- `model`을 생략하면(`None`) **부를 때의** `config.MODEL`을 쓴다. 기본 인자에 `config.MODEL`을 적으면 모듈을 불러올 때의 값으로 굳어, 같은 프로그램 안에서 설정을 바꿔도 옛 모델로 보낸다. 이 줄은 2장에서 고쳤다("바뀌는 약속"). 2장 인수 테스트가 확인한다.
+- `model`을 생략하면(`None`) **부를 때의** `config.MODEL`을 쓴다. `None`일 때만 그렇다. 빈 문자열(`""`)은 생략이 아니라 `PRICES`에 없는 모델이므로 `ValueError`로 막는다. 기본 인자에 `config.MODEL`을 적으면 모듈을 불러올 때의 값으로 굳어, 같은 프로그램 안에서 설정을 바꿔도 옛 모델로 보낸다. 이 줄은 2장에서 고쳤다("바뀌는 약속"). 2장 인수 테스트가 확인한다.
 - `messages`가 글이면 사용자 메시지 하나로 바꿔 보낸다. `system`이 `None`이면 보내지 않는다. `params`(예: `output_config`)는 API에 그대로 넘긴다. `purpose`는 기록에만 쓰고 보내지 않는다.
 - **보내기 전에 막는 것**: `params`의 `stream`과 `extra_body`, `PRICES`에 없는 모델, 1보다 작거나 `MAX_TOKENS_LIMIT`보다 큰 `max_tokens`는 `ValueError`. 호출 수가 `MAX_CALLS_PER_RUN`에 닿으면 `CallLimitError`. 막힌 요청은 보내지도, 기록하지도 않는다.
 - 호출 수에는 **실패한 호출도** 센다. `ValueError`로 막힌 요청은 세지 않는다.
@@ -176,7 +176,7 @@ async def acall(client: anthropic.AsyncAnthropic, messages: str | list[dict], *,
 - `make_client()`와 `make_async_client()`가 시간 제한(`anthropic.Timeout(TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS)`)과 재시도(`max_retries=MAX_RETRIES`)를 정하는 **단 한 곳**이다. `options`로 넘긴 값이 그것을 덮어쓴다. `get_client()`는 `make_client()`로 만든다.
 - **재시도는 SDK 한 층에서만** 한다. `call()`과 `acall()`은 실패한 요청을 다시 보내지 않는다. SDK가 속에서 다시 시도해도 기록은 한 줄이다(1-4).
 - `call(…, client=None)`은 `client`가 없으면 `get_client()`를 쓴다.
-- `call()`과 `acall()`은 `model`을 생략하면 **부를 때의** `config.MODEL`을 쓴다(1-2). 적으면 적은 모델을 쓴다.
+- `call()`과 `acall()`은 `model`이 `None`이면 **부를 때의** `config.MODEL`을 쓴다(1-2). 적으면 적은 모델을 쓴다. 빈 문자열은 기본 모델로 바꾸지 않고 보내기 전에 막는다.
 - `acall()`은 `call()`과 같은 검사(1-2의 보내기 전에 막는 것과 호출 수)를 거치고 같은 기록을 남긴다. 클라이언트는 부르는 쪽이 넘긴다. 여러 호출이 클라이언트 하나를 함께 쓴다.
 - `acall()`이 취소되면(마감 시간) 기록을 남기고 취소를 그대로 전한다. 그 줄의 비용은 `null`이다.
 - `CallResult.retries: int = 0`: SDK가 속에서 다시 시도한 횟수.

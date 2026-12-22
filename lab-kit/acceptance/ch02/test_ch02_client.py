@@ -26,6 +26,13 @@ def test_common_practice_retries_twice():
     assert config.MAX_RETRIES == 2
 
 
+def _sender(way):
+    """way가 "call"이면 llm.call, "acall"이면 비동기 클라이언트를 만들어 llm.acall을 부르는 함수."""
+    if way == "call":
+        return llm.call
+    return lambda *args, **kwargs: asyncio.run(_acall(*args, **kwargs))
+
+
 # ── 시간 제한과 재시도는 한 곳에서 ──────────────────────────────
 @pytest.mark.parametrize("make", ["make_client", "make_async_client"])
 def test_clients_take_timeout_and_retries_from_config(monkeypatch, make):
@@ -60,25 +67,28 @@ def test_sdk_retry_is_recorded(api, log):
     assert len(log()) == 1 and log()[0]["retries"] == 1  # 다시 시도해도 기록은 한 줄
 
 
-def test_retry_happens_only_in_the_sdk(api, log):
-    """우리 코드가 한 번 더 감싸면 요청 수가 곱해진다."""
+@pytest.mark.parametrize("way", ["call", "acall"])
+def test_retry_happens_only_in_the_sdk(api, log, way):
+    """우리 코드가 한 번 더 감싸면 요청 수가 곱해진다. 실패한 줄의 retries는 SDK가 실제로 다시 시도한 횟수다."""
     api.fail(529, "overloaded_error", times=50)
     with pytest.raises(anthropic.OverloadedError):
-        llm.call("질문")
+        _sender(way)("질문")
     assert len(api.requests) == config.MAX_RETRIES + 1
     line = log()[-1]
     assert len(log()) == 1 and line["ok"] is False and line["cost_usd"] is None
     assert line["retries"] == config.MAX_RETRIES
 
 
-def test_retries_are_counted_not_copied_from_settings(api, log):
+@pytest.mark.parametrize("way", ["call", "acall"])
+def test_retries_are_counted_not_copied_from_settings(api, log, way):
     """기록의 retries는 SDK가 실제로 다시 시도한 횟수다. 설정값을 옮겨 적지 않는다.
-    서버가 다시 시도하지 말라고 하면(x-should-retry: false) 같은 529라도 SDK는 한 번만 보낸다."""
+    서버가 다시 시도하지 말라고 하면(x-should-retry: false) 같은 529라도 SDK는 한 번만 보낸다.
+    도우미와 문의 분류기는 acall()을 쓰므로 두 길을 모두 본다."""
     api.fail(529, "overloaded_error", times=5, headers={"x-should-retry": "false"})
     with pytest.raises(anthropic.OverloadedError):
-        llm.call("질문")
+        _sender(way)("질문")
     assert len(api.requests) == 1
-    assert len(log()) == 1 and log()[0]["retries"] == 0
+    assert len(log()) == 1 and log()[0]["ok"] is False and log()[0]["retries"] == 0
 
 
 def test_our_mistake_is_not_retried(api):
@@ -170,11 +180,21 @@ def test_cancelled_acall_is_recorded_with_unknown_cost(api, log):
 def test_omitted_model_is_read_when_called(api, monkeypatch, way):
     """model 인자를 생략했는지는 부를 때 판단한다. 기본 인자에 config.MODEL을 적으면 함수를 만들 때의 값으로 굳어,
     같은 프로그램 안에서 설정을 바꿔도 옛 모델로 보낸다."""
-    send = llm.call if way == "call" else (lambda *args, **kwargs: asyncio.run(_acall(*args, **kwargs)))
+    send = _sender(way)
     first = config.MODEL
     other = next((m for m in config.PRICES if m != first), None)
     assert other is not None, "config.PRICES에 기본 모델 말고 단가가 있는 모델이 없다(약속 2-1의 FALLBACK_MODEL)"
     monkeypatch.setattr(config, "MODEL", other)
     assert send("질문").model == other          # 생략하면 바꾼 설정
+    assert send("질문", model=None).model == other   # None을 적은 것은 생략과 같다
     assert send("질문", model=first).model == first  # 적으면 적은 모델
-    assert [r["model"] for r in api.requests] == [other, first]
+    assert [r["model"] for r in api.requests] == [other, other, first]
+
+
+@pytest.mark.parametrize("way", ["call", "acall"])
+def test_empty_model_is_not_the_default(api, log, way):
+    """빈 문자열은 생략이 아니다. model or config.MODEL처럼 쓰면 잘못된 설정으로도 기본 모델에 돈을 쓴다.
+    단가표에 없는 모델이므로 보내기 전에 막고, 보내지도 기록하지도 않는다."""
+    with pytest.raises(ValueError):
+        _sender(way)("질문", model="")
+    assert api.requests == [] and log() == []
