@@ -73,20 +73,31 @@ def test_remembers_the_conversation(api, chat):
 
 
 def test_new_starts_over(api, chat):
-    chat("첫 질문", "/new", "새 질문")
-    assert contents(api.requests[1]) == ["새 질문"]
+    """앞의 대화는 보내지 않는다. 미확인은 대화가 아니라 이번 실행의 누계이므로 이어진다."""
+    api.stream("끊긴 답", cut=True)
+    api.stream("앞 대화의 답입니다.")
+    api.stream("새 대화의 첫 답입니다.")
+    api.stream("새 대화의 둘째 답입니다.")
+    screen = chat("끊길 질문", "첫 질문", "/new", "새 질문", "한 번 더")
+    assert contents(api.requests[2]) == ["새 질문"]
+    assert "새 대화의 첫 답입니다." in screen and "새 대화의 둘째 답입니다." in screen, screen
+    first = screen.split("새 대화의 첫 답입니다.")[1].split("새 대화의 둘째 답입니다.")[0]
+    assert unknown_calls(first) == 1, screen
 
 
 def test_save_quit_and_load(api, chat, tmp_path):
-    """프로그램을 껐다 켜도 이어 간다. 사고 블록도 서명까지 그대로 돌아간다."""
+    """프로그램을 껐다 켜도 이어 간다. 사고 블록도 서명까지 그대로 돌아간다. 불러와도 이번 실행의 미확인은 이어진다."""
     api.stream("기억해 ", "두겠습니다.", thinking=0)
     chat("제 이름은 김하늘이에요.", "/save", "/quit")
     [path] = (tmp_path / "chats").glob("*.json")
-    screen = chat("/list", f"/load {path.stem}", "제 이름이 뭐죠?")
+    api.stream("끊긴 답", cut=True)
+    api.stream("김하늘 님입니다.")
+    screen = chat("/list", "끊길 질문", f"/load {path.stem}", "제 이름이 뭐죠?")
     assert path.stem in screen
-    sent = api.requests[1]["messages"]
-    assert contents(api.requests[1]) == ["제 이름은 김하늘이에요.", "기억해 두겠습니다.", "제 이름이 뭐죠?"]
+    sent = api.requests[2]["messages"]
+    assert contents(api.requests[2]) == ["제 이름은 김하늘이에요.", "기억해 두겠습니다.", "제 이름이 뭐죠?"]
     assert sent[1]["content"][0].get("signature") == "sig_fake", "글만 저장했다. 블록을 통째로 저장한다"
+    assert "김하늘 님입니다." in screen and unknown_calls(screen.split("김하늘 님입니다.")[1]) == 1, screen
 
 
 def test_load_of_a_missing_name_keeps_the_conversation(api, chat):
@@ -97,12 +108,15 @@ def test_load_of_a_missing_name_keeps_the_conversation(api, chat):
 def test_ctrl_c_stops_only_the_answer(api, chat, tmp_path):
     """멈춘 답은 보여 준 데까지만 남고, 챗봇은 다음 질문을 받는다."""
     api.stream("반품은 ", "여기서 멈춤", *[" 나머지"] * 200, thinking=0, gap=0.02)
+    api.stream("둘째 답입니다.")
     screen = chat("반품은요?", "그거 말고요.", before=PRESS_CTRL_C)
     assert len(api.requests) == 2, screen
     said = contents(api.requests[1])
     assert said[0] == "반품은요?" and said[2] == "그거 말고요."
     assert said[1].startswith("반품은 여기서 멈춤") and len(said[1]) < 60
     assert unknown_calls(screen) == 1  # 멈춘 답의 비용은 0원이 아니라 모름이다
+    assert "둘째 답입니다." in screen, screen
+    assert unknown_calls(screen.split("둘째 답입니다.")[0]) == 1, screen  # 다음 답을 기다리지 않고 멈춘 직후에 알린다
     first = json.loads((tmp_path / "chat-logs" / "calls.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert (first["ok"], first["cost_usd"]) == (False, None)
 
