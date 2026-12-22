@@ -111,6 +111,10 @@ def test_only_common_questions_are_compared(write_cases, make_case, ran):
     c = compare([first, second], new)
     assert c.common == ["x01", "x02"] and c.apart == {"x03": ["실행하지 않음", "있음"]}
     assert [(tally(t).cases, tally(t).answers, tally(t).success) for t in c.tables] == [(2, 4, 0), (2, 4, 3)]
+    # 기록을 넣은 차례가 바뀌어도 공통 문항과 분모는 같다. 앞에만 있는 문항도 뒤에서 0점이 되지 않는다
+    c = compare([second, first], new)
+    assert c.common == ["x01", "x02"] and c.apart == {"x03": ["있음", "실행하지 않음"]}
+    assert [(tally(t).cases, tally(t).answers, tally(t).success) for t in c.tables] == [(2, 4, 3), (2, 4, 0)]
 
 
 def test_reasons_for_leaving_out_are_told_apart(write_cases, make_case, ran, tmp_path, monkeypatch):
