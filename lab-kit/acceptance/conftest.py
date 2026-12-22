@@ -132,12 +132,12 @@ class FakeAPI:
         return events
 
     def stream(self, *pieces: str, stop_reason: str = "end_turn", thinking: float | None = None, gap: float = 0.0,
-               error: str | None = None, cut: bool = False, no_stop: bool = False) -> None:
+               error: str | None = None, cut: bool = False, no_stop: bool = False, only_headers: bool = False) -> None:
         """다음 요청에 스트리밍으로 답한다. 글을 pieces 그대로 나눠 보낸다. 조각이 없으면 텍스트 블록도 없다.
 
         thinking은 답하기 전에 생각하는 시간(초)이다. 0이어도 내용이 빈 사고 블록이 하나 온다.
         error, cut, no_stop은 pieces를 모두 보낸 뒤에 망가뜨리는 방법이다: 그 종류의 오류 이벤트를 보내고 끝낸다,
-        말없이 연결을 끊는다, message_stop만 빼고 정상으로 끝낸다.
+        말없이 연결을 끊는다, message_stop만 빼고 정상으로 끝낸다. only_headers는 HTTP 200만 보내고 첫 이벤트 전에 끊는다.
         """
         content = [] if thinking is None else [{"type": "thinking", "thinking": "", "signature": "sig_fake"}]
         content += [{"type": "text", "text": "".join(pieces)}] if pieces or error or cut else []
@@ -149,6 +149,8 @@ class FakeAPI:
             events = events[:-3] + [{"type": "error", "error": {"type": error, "message": "가짜 오류"}} if error else "cut"]
         elif no_stop:
             events = events[:-1]
+        elif only_headers:
+            events = ["cut"]
         self._replies.append({"stream": events})
 
     def say(self, text: str | None = None, stop_reason: str = "end_turn", *, content: list[dict] | None = None,

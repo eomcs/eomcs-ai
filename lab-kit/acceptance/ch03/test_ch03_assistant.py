@@ -282,3 +282,40 @@ def test_call_limit_on_the_fallback_becomes_the_first_failure(api, run_python):
                       "print(reply.source, reply.text == assistant.NOTICES['temporary'], talk.turns, reply.failure)")
     assert done.stdout.startswith("notice True 0 temporary: OverloadedError"), done.stdout + done.stderr
     assert set(models_called(api)) == {config.MODEL}
+
+
+# ── 호출마다 알리기 ─────────────────────────────────────────────
+@pytest.mark.parametrize("setup, heard", [
+    (lambda api: api.stream("답"), ["ok"]),
+    (lambda api: api.fail(529, "overloaded_error", times=tries()), [None, "ok"]),
+    (lambda api: api.fail(529, "overloaded_error", times=50), [None, None]),
+    (lambda api: api.fail(400, "invalid_request_error"), [None]),
+    (lambda api: api.stream("답이 ", error="overloaded_error"), [None]),
+    (lambda api: api.stream("답이 ", no_stop=True), [None]),
+    (lambda api: api.stream("답이 ", stop_reason="max_tokens"), ["truncated"]),
+], ids=["정상", "대신 답함", "둘 다 실패", "400", "도중 오류", "message_stop 없음", "잘림"])
+def test_on_call_hears_every_call_once(api, log, talk, setup, heard):
+    """호출 기록 한 줄에 한 번. 비용을 모르는 호출은 None으로 알린다."""
+    setup(api)
+    calls = []
+    ask(talk, on_call=calls.append)
+    assert [call and call.status for call in calls] == heard
+    assert [call and call.cost_usd for call in calls] == [line["cost_usd"] for line in log()]
+
+
+def test_on_call_hears_a_stopped_call(api, talk):
+    """멈춘 턴에는 Reply가 없다. 화면이 그 호출을 알 길은 on_call뿐이다."""
+    api.stream(*["조각 "] * 50, gap=0.01)
+    calls = []
+    items = assistant.stream_reply(talk, "질문", on_call=calls.append)
+    next(items)
+    items.close()
+    assert calls == [None]
+
+
+def test_on_call_is_silent_when_nothing_was_sent(api, talk, monkeypatch):
+    monkeypatch.setattr(config, "MAX_CALLS_PER_RUN", 0)
+    calls = []
+    with pytest.raises(llm.CallLimitError):
+        ask(talk, on_call=calls.append)
+    assert calls == [] and api.requests == []

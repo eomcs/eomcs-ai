@@ -184,6 +184,16 @@ def test_stream_without_message_stop_is_a_failure(api, log):
     assert [line[name] for name in COLUMNS_UNKNOWN] == [None] * 5
 
 
+def test_cut_before_the_first_event_knows_no_input_tokens(api, log):
+    """HTTP 200은 받았지만 message_start가 오지 않았다. 입력 토큰도 모른다."""
+    api.stream("답", only_headers=True)
+    pieces, _ = broken(llm.stream("질문"), anthropic.APIConnectionError)
+    [line] = log()
+    assert pieces == [] and len(api.requests) == 1  # 열린 뒤이므로 다시 보내지 않는다
+    assert (line["ok"], line["text"], line["first_text"], line["input_tokens"]) == (False, None, None, None)
+    assert [line[name] for name in COLUMNS_UNKNOWN] == [None] * 5
+
+
 def test_partial_text_is_not_logged_when_text_is_off(api, log, monkeypatch):
     monkeypatch.setattr(config, "LOG_TEXT", False)
     api.stream("비밀번호는 ", "가나다라", error="api_error")

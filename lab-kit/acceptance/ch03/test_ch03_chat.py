@@ -1,9 +1,11 @@
 """3장 인수 테스트: 터미널 챗봇(약속 파일 3-7). 프로그램을 띄워 표준 입력으로 말을 건다."""
 import json
+import re
 
 import pytest
 
 import assistant
+import config
 
 START = """
 import os, runpy, sys
@@ -49,6 +51,12 @@ def contents(request: dict) -> list:
             else "".join(b.get("text", "") for b in m["content"]) for m in request["messages"]]
 
 
+def unknown_calls(screen: str) -> int:
+    """화면이 마지막으로 알린 "미확인 N번"의 N. 알리지 않았으면 0."""
+    found = re.findall(r"미확인\s*(\d+)\s*번", screen)
+    return int(found[-1]) if found else 0
+
+
 def test_remembers_the_conversation(api, chat):
     api.stream("속상하셨", "겠습니다.")
     api.stream("교환은 ", "문의해 주세요.")
@@ -89,7 +97,7 @@ def test_ctrl_c_stops_only_the_answer(api, chat, tmp_path):
     said = contents(api.requests[1])
     assert said[0] == "반품은요?" and said[2] == "그거 말고요."
     assert said[1].startswith("반품은 여기서 멈춤") and len(said[1]) < 60
-    assert "미확인" in screen  # 멈춘 답의 비용은 0원이 아니라 모름이다
+    assert unknown_calls(screen) == 1  # 멈춘 답의 비용은 0원이 아니라 모름이다
     first = json.loads((tmp_path / "chat-logs" / "calls.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert (first["ok"], first["cost_usd"]) == (False, None)
 
@@ -98,8 +106,24 @@ def test_broken_answer_shows_notice_and_unknown_cost(api, chat):
     api.stream("반품은 받으신", error="overloaded_error")
     screen = chat("반품은요?", "다시 물어요.")
     assert "반품은 받으신" in screen and assistant.NOTICES["temporary"] in screen
-    assert "미확인" in screen
+    assert unknown_calls(screen) == 1
     assert contents(api.requests[1]) == ["다시 물어요."]  # 끊긴 턴은 남기지 않았다
+
+
+@pytest.mark.parametrize("failed_calls", [1, 2], ids=["대신 쓴 모델이 답함", "두 모델 모두 실패"])
+def test_unknown_cost_is_counted_per_call(api, chat, failed_calls):
+    """한 턴에 두 모델을 불렀다. 답을 받은 턴에도 비용을 모르는 호출이 숨어 있다."""
+    api.fail(529, "overloaded_error", times=(config.MAX_RETRIES + 1) * failed_calls)
+    screen = chat("반품은요?")
+    assert (assistant.NOTICES["temporary"] in screen) is (failed_calls == 2), screen
+    assert unknown_calls(screen) == failed_calls, screen
+
+
+def test_unknown_calls_add_up_over_the_run(api, chat):
+    """끊긴 턴 하나, 두 모델 모두 실패한 턴 하나, 성공한 턴 하나: 1 + 2 + 0."""
+    api.stream("반품은", cut=True)
+    api.fail(529, "overloaded_error", times=(config.MAX_RETRIES + 1) * 2)
+    assert unknown_calls(chat("하나", "둘", "셋")) == 3
 
 
 def test_long_conversation_is_not_sent(api, chat):
@@ -116,6 +140,16 @@ def test_call_limit_does_not_end_the_program(api, chat, tmp_path):
                "assistant.stream_reply = stream_reply")
     chat("질문", "/save", "/quit", before=limited)
     assert api.requests == [] and len(list((tmp_path / "chats").glob("*.json"))) == 1
+
+
+def test_call_limit_comes_from_config(api, chat):
+    screen = chat("하나", "둘", "셋", before="config.CHAT_MAX_CALLS = 2")
+    assert [contents(r)[-1] for r in api.requests] == ["하나", "둘"], screen
+
+
+def test_importing_chat_keeps_the_limit_of_other_programs(run_python):
+    done = run_python("import config\nbefore = config.MAX_CALLS_PER_RUN\nimport chat\nprint(before == config.MAX_CALLS_PER_RUN)")
+    assert done.stdout.strip() == "True", done.stdout + done.stderr
 
 
 def test_fake_mode_costs_nothing(api, chat, tmp_path):

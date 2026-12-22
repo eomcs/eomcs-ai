@@ -32,7 +32,7 @@ def without_none(block: dict) -> dict:
 
 # ── 설정 ──────────────────────────────────────────────────────
 def test_config_names_and_gitignore():
-    assert config.MAX_TURNS >= 1
+    assert config.MAX_TURNS >= 1 and config.CHAT_MAX_CALLS >= 1
     assert config.CHAT_DIR == config.HERE / "chats"
     done = subprocess.run(["git", "check-ignore", "-q", "chats/20261222-101500-a3f9.json"], cwd=Path(config.HERE))
     assert done.returncode == 0, "저장한 대화가 Git에 올라간다. .gitignore에 chats/를 넣는다"

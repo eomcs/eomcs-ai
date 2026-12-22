@@ -260,6 +260,7 @@ async def run_all(items, work, *, concurrency: int = 5, pacer=None) -> list
 | 이름 | 뜻 |
 |---|---|
 | `MAX_TURNS` | 대화 하나에서 주고받을 수 있는 턴 수. 다 쓰면 새 대화를 권한다 |
+| `CHAT_MAX_CALLS` | 챗봇을 한 번 켜고 부를 수 있는 횟수. `chat.py`가 **켜질 때** `MAX_CALLS_PER_RUN`에 넣는다. 다른 프로그램의 한도는 그대로다 |
 | `CHAT_DIR` | 저장한 대화를 두는 폴더. `HERE / "chats"`. 고객이 쓴 글이 그대로 들어 있으므로 `.gitignore`에 넣는다 |
 
 - 이 이름들도 **쓸 때마다** `config`에서 읽는다.
@@ -280,6 +281,7 @@ async def run_all(items, work, *, concurrency: int = 5, pacer=None) -> list
 
 - `content`는 SDK의 블록 객체나 딕셔너리의 목록이다. 글만 뽑지 않고 **블록을 통째로**, 받은 차례대로 저장할 수 있는 딕셔너리로 바꿔 넣는다. 내용이 빈 사고 블록(`"thinking": ""`)도 서명과 함께 그대로 둔다.
 - 저장했다 불러온 `messages`는 저장하기 전과 같다. 다만 저장할 때의 시스템 프롬프트가 `load()`에 준 것과 **다르면** 사고 블록(`thinking`, `redacted_thinking`)을 모두 뺀다. 이때 저장한 파일은 고치지 않는다.
+- 기록에 더하는 것은 둘뿐이다: 끝까지 받은 쓸 수 있는 답의 턴, 고객이 글을 본 뒤 멈춘 턴.
 - 기록은 뒤에 **더하기만** 한다. 앞의 턴을 고치거나 빼지 않는다.
 
 ### 3-3. `llm.py`에 더하는 것
@@ -306,8 +308,8 @@ async def astream(client: anthropic.AsyncAnthropic, messages: str | list[dict], 
 |---|---|
 | `ok` | `false` |
 | `text` | 받은 데까지의 글. 받은 글이 없거나 `LOG_TEXT`가 거짓이면 `null` |
-| `first_text`, `input_tokens`, `request_id`, `retries` | 아는 값. 스트림이 열렸으면 입력 토큰은 이미 왔다 |
-| `usable`, `status`, `stop_reason`, `output_tokens`, `cost_usd` | `null`. 출력 토큰은 마지막에 온다. 받은 글의 길이로 어림하지 않는다 |
+| `first_text`, `input_tokens`, `request_id`, `retries` | 아는 값. 입력 토큰은 `message_start`에 있다. HTTP 200을 받았어도 그 전에 끊겼으면 `null` |
+| `usable`, `status`, `stop_reason`, `output_tokens`, `cost_usd` | `null`. `message_delta`까지 와서 출력 토큰이 보여도 `message_stop`이 없으면 확정하지 않는다. 받은 글의 길이로 어림하지 않는다 |
 | `error_type`, `status_code` | 예외의 이름(멈춤이면 `KeyboardInterrupt`, `GeneratorExit`, `CancelledError`), 도중에 온 오류 이벤트면 `200` |
 
 ### 3-4. `failures.py`가 더 나누는 것
@@ -336,7 +338,8 @@ async def astream(client: anthropic.AsyncAnthropic, messages: str | list[dict], 
 |---|---|
 | `VERSION` | `"v2"` |
 | `Reply(…, first_text=None, elapsed=None)` | 2-6의 칸 뒤에 둘을 더한다. **턴의** 시간(초)이다: 질문을 받은 때부터 첫 답 글자까지, 턴이 끝날 때까지. 재시도와 대신 쓴 모델의 호출까지 포함한다. 답 글이 하나도 나가지 않았으면 `first_text`는 `None` |
-| `stream_reply(conversation, question, *, client=None) -> Iterator[str \| Reply]` | 답 글의 조각을 오는 대로 내놓고 마지막에 `Reply`를 하나 내놓는다. 시스템 프롬프트는 `conversation.system`, 메시지는 `conversation.request(question)` |
+| `stream_reply(conversation, question, *, client=None, on_call=None) -> Iterator[str \| Reply]` | 답 글의 조각을 오는 대로 내놓고 마지막에 `Reply`를 하나 내놓는다. 시스템 프롬프트는 `conversation.system`, 메시지는 `conversation.request(question)` |
+| `on_call: Callable[[CallResult \| None], None]` | 호출이 끝날 때마다 한 번 부른다. **호출 기록 한 줄에 한 번이다.** 끝까지 받았으면(쓸 수 없는 답이어도) 그 `CallResult`, 끝까지 받지 못했으면(오류, 끊김, 멈춤) `None`. 보내지 않은 호출(`CallLimitError`)은 알리지 않는다. 화면은 이것으로 비용을 센다: `Reply`는 턴의 마지막 결과만 담고, 멈춘 턴에는 나오지 않는다 |
 
 | 상황 | 내놓는 것 | `source`, `failure` | 대화 기록 |
 |---|---|---|---|
@@ -366,8 +369,8 @@ async def astream(client: anthropic.AsyncAnthropic, messages: str | list[dict], 
 | 답이 나오는 중의 `Ctrl+C` | 그 답만 멈추고 다음 질문을 받는다 |
 | 그 밖의 글 | `stream_reply()`로 답한다. 조각을 오는 대로 보여 준다 |
 
-- 턴마다 토큰·비용·첫 글자 시간·전체 시간과 이번 실행에서 쓴 비용을 보여 준다(모양은 명세가 정한다). 비용을 모르는 턴(끊김, 멈춤)이 있으면 0원으로 세지 않고 **"미확인"**이라는 말로 알린다.
-- 대화가 `config.MAX_TURNS`에 닿으면 보내지 않고 새 대화를 권한다. 호출 한도에 닿아도 오류로 끝나지 않고 안내를 보여 준다.
+- 턴마다 토큰·비용·첫 글자 시간·전체 시간과 이번 실행에서 쓴 비용을 보여 준다(모양은 명세가 정한다). 비용은 `on_call`로 센다. 비용을 모르는 **호출**(오류, 끊김, 멈춤)이 있으면 0원으로 세지 않고, 이번 실행에서 모두 몇 번인지 **`미확인 N번`**으로 알린다. 턴이 아니라 호출의 수다: 기본 모델이 실패하고 대신 쓸 모델이 답한 턴은 `미확인 1번`, 둘 다 실패한 턴은 `미확인 2번`이다.
+- 대화가 `config.MAX_TURNS`에 닿으면 보내지 않고 새 대화를 권한다. 켜지면 이번 실행의 호출 한도를 `config.CHAT_MAX_CALLS`로 정한다(`chat`을 불러오기만 해서는 바뀌지 않는다). 한도에 닿아도 오류로 끝나지 않고 안내를 보여 준다.
 - `uv run chat.py --fake`는 `fakes.py`의 가짜 스트림으로 답한다. 키가 없어도 되고, 네트워크로 나가지 않고, 진짜 호출 기록(`logs/calls.jsonl`)에 적지 않는다.
 
 ## 4장. 평가셋과 실행기 — 초안
@@ -418,7 +421,7 @@ class Target(Protocol):
 | | `run_tool(name, tool_input, tool_use_id, session) -> ToolRun(block, record)`: 어떤 실패도 예외로 던지지 않고 `is_error` 결과로 돌려준다 |
 | | `get_order(order_id, *, session) -> dict`, `ToolError(message, kind)` |
 | `conversation.py` | `add_turn(question, content, steps=(), app_notes=())`, `request(question, app_notes=())` |
-| `assistant.py` v3 | `stream_reply(conversation, question, *, session=None, client=None, on_call=None)`. `Reply.calls`, `Reply.failed_calls`, `Reply.tool_calls` |
+| `assistant.py` v3 | `stream_reply(conversation, question, *, session=None, client=None, on_call=None)`. `Reply.calls`, `Reply.failed_calls`, `Reply.tool_calls`. `on_call`의 뜻은 3-6 그대로다(답을 받지 못한 호출은 `None`) |
 
 - **도구의 입력 스키마에 고객 ID·날짜·데이터베이스 경로를 두지 않는다.**
 - 없는 주문과 남의 주문은 같은 결과다(`not_found`, 같은 글).
