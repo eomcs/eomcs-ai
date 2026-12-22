@@ -111,15 +111,24 @@ def test_bug_is_not_hidden_in_the_results():
     (429, "rate_limit_error", "enforced_spend_limit_reached", anthropic.EnforcedSpendLimitReachedError),
 ])
 def test_hopeless_failure_stops_the_rest(api, status, error_type, code, error):
-    """키가 틀렸으면 여섯 번 불러도 여섯 번 실패한다. 남은 일을 시작하지 않는다."""
+    """키가 틀렸으면 여섯 번 불러도 여섯 번 실패한다. 남은 일을 시작하지 않는다.
+
+    서버가 받은 요청 수만으로는 모자란다. 두 번째 일이 시작됐어도 곧 취소되면 서버가 요청을 다 읽지 못할 수 있다.
+    그래서 일을 시작한 번호를 첫 await 전에 남겨 두 번째 일이 시작되지 않았는지 따로 본다."""
     api.fail(status, error_type, code=code, times=50)
+    started = []
 
     async def ask_all():
         async with llm.make_async_client(max_retries=0) as client:
-            return await run_all(range(6), lambda n: llm.acall(client, f"{n}번"), concurrency=1)
+            async def work(n):
+                started.append(n)
+                return await llm.acall(client, f"{n}번")
+
+            return await run_all(range(6), work, concurrency=1)
 
     assert any(isinstance(e, error) for e in raised(ask_all()))
     assert len(api.requests) == 1
+    assert started == [0]  # 첫 번째 일만 시작했다
 
 
 # ── 속도 조절 ──────────────────────────────────────────────────
