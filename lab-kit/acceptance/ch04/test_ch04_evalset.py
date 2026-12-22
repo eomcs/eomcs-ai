@@ -176,13 +176,13 @@ def test_file_and_data_hash_follow_the_files(write_cases, make_case, tmp_path, m
 
 # ── 저장소의 평가셋 ─────────────────────────────────────────────
 def test_real_evalset_has_the_common_questions():
-    """교재의 20문항이 모두 있고, 질문 쪽은 그대로다. 기대 답을 고치거나 문항을 더하는 것은 괜찮다."""
+    """교재의 20문항이 모두 있고, 기대 답 말고는 확인용 표시까지 그대로다. 기대 답을 고치거나 문항을 더하는 것은 괜찮다."""
     cases = {case.id: case for case in load_cases(REAL)}
     lines = [json.loads(line) for line in REAL.read_text(encoding="utf-8").splitlines() if line.strip()]
     now = {line["id"]: hashlib.sha256(json.dumps({k: v for k, v in line.items() if k != "expected"}, ensure_ascii=False,
                                                  sort_keys=True).encode()).hexdigest()[:12] for line in lines}
     changed = [id for id, sha in QUESTIONS.items() if now.get(id) != sha]
-    assert changed == [], "교재 문항의 질문 쪽이 바뀌었거나 없다. 고치지 말고 새 id로 문항을 더한다"
+    assert changed == [], "교재 문항에서 expected가 아닌 칸(질문, holdout, origin 등)이 바뀌었거나 문항이 없다. 원본으로 되돌린다"
     assert {case.kind for case in cases.values()} == KINDS
     assert HOLDOUT <= {id for id, case in cases.items() if case.holdout}
 
