@@ -371,7 +371,13 @@ def live_run(command: list[str]) -> int:
         return 1
     # 터미널에 등록된 키가 있으면 .env보다 먼저 쓰인다. 넘기지 않고 .env의 키만 쓰게 한다
     env = {k: v for k, v in os.environ.items() if not KEY_NAMES.search(k.upper()) and k != "VIRTUAL_ENV"}
-    code = subprocess.run([shutil.which("uv") or os.environ.get("UV", "uv"), "run", *command], cwd=live, env=env).returncode
+    # Ctrl+C는 실행한 프로그램이 스스로 처리한다(챗봇은 답만 멈춘다). 여기서도 멈추면 프로그램까지 끝난다.
+    # SIG_IGN은 자식에게 물려져 자식도 Ctrl+C를 못 받으므로, 아무 일도 하지 않는 함수를 건다
+    before = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        code = subprocess.run([shutil.which("uv") or os.environ.get("UV", "uv"), "run", *command], cwd=live, env=env).returncode
+    finally:
+        signal.signal(signal.SIGINT, before)
     if new := git(live, "status", "--porcelain", "--untracked-files=all", "--", "evals"):
         print(f"\n새 기록 {len(new.splitlines())}개. 작업 폴더로 가져온다: uv run ../lab-kit/lab.py live save -m \"무엇을 쟀나\"")
     return code

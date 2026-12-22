@@ -235,7 +235,7 @@ async def run_all(items, work, *, concurrency: int = 5, pacer=None) -> list
 
 | 이름 | 뜻 |
 |---|---|
-| `VERSION` | `"v1"` |
+| `VERSION` | `"v1"`. 뒤의 장에서 오른다("바뀌는 약속") |
 | `Reply(text, source, result=None, failure=None)` | 고칠 수 없는 데이터 클래스. `text`는 고객에게 보일 글. `source`는 `model`(모델의 답), `fallback`(대신 쓴 모델의 답), `notice`(정해 둔 안내). `result`는 답을 받았다면 그 `CallResult`. `failure`는 안내를 보였다면 그 이유이고 **개발자가 본다** |
 | `NOTICES: dict[str, str]` | 실패의 종류 → 안내. 네 종류가 모두 있다. `ours`와 `unusable`의 안내에는 "고객센터"가 들어 있다. `temporary`·`limit`의 안내는 `ours`의 안내와 다르다. `unusable`의 안내는 `reply_text()`가 쓸 수 없는 답에 보이는 안내와 같다 |
 | `async reply(client, question) -> Reply` | 고객의 질문에 답한다. API 오류와 마감 시간으로는 **예외를 내지 않는다** |
@@ -243,7 +243,7 @@ async def run_all(items, work, *, concurrency: int = 5, pacer=None) -> list
 | 상황 | `reply()`가 하는 일 | `source` | `failure` |
 |---|---|---|---|
 | 쓸 수 있는 답 | 그 답 | `model` | `None` |
-| 기본 모델이 `InternalServerError`나 `limit`인 `RateLimitError`로 실패 | `FALLBACK_MODEL`로 **한 번** 더 부른다. `MODEL`과 같으면 부르지 않는다. 이 호출의 `purpose`는 `assistant-v1-fallback` | 답을 받으면 `fallback` | |
+| 기본 모델이 `InternalServerError`나 `limit`인 `RateLimitError`로 실패 | `FALLBACK_MODEL`로 **한 번** 더 부른다. `MODEL`과 같으면 부르지 않는다. 이 호출의 `purpose`는 `f"assistant-{VERSION}-fallback"`(2장에서는 `assistant-v1-fallback`) | 답을 받으면 `fallback` | |
 | API 오류, 마감 시간(`TimeoutError`) | `NOTICES[kind_of(e)]` | `notice` | `"종류: 예외 이름"` 예: `temporary: APIConnectionError` |
 | 쓸 수 없는 답 | `NOTICES[UNUSABLE]`. `result`에 그 결과를 담는다 | `notice` | `"unusable: 상태"` 예: `unusable: truncated` |
 | 그 밖의 예외(버그) | 안내로 숨기지 않고 드러낸다 | | |
@@ -253,17 +253,122 @@ async def run_all(items, work, *, concurrency: int = 5, pacer=None) -> list
 - 기본 모델 호출의 `purpose`는 `f"assistant-{VERSION}"`. `SYSTEM`, `ask()`, `reply_text()`는 1-6 그대로 둔다.
 - `uv run assistant.py "질문"`은 `reply()`로 답한다. `Reply.text`를 보여 주고, 실패해도 종료 코드는 0이다. 그 아래에 개발자용 한 줄을 보여 준다(모양은 명세가 정한다).
 
-## 3장. 대화와 스트리밍 — 초안
+## 3장. 대화와 스트리밍 — 확정
 
-| 파일 | 약속 |
+### 3-1. `config.py`에 더하는 이름
+
+| 이름 | 뜻 |
 |---|---|
-| `conversation.py` | `Conversation(system, messages=[], id=…)`: `turns`, `request(question) -> list[dict]`(기록을 바꾸지 않는다), `add_turn(question, content)`, `add_stopped_turn(question, shown)`, `save(folder) -> Path`, `load(path, system)` |
-| `llm.py` | `stream(messages, …) -> Iterator[str \| CallResult]`, `astream(client, …)`. 글 조각을 오는 대로 내놓고 **마지막에** `CallResult`를 하나 내놓는다. `CallResult.first_text: float \| None = None`. 기록에 `first_text` |
-| `assistant.py` v2 | `stream_reply(conversation, question, *, client=None) -> Iterator[str \| Reply]`. `Reply.first_text`, `Reply.elapsed` |
-| `chat.py` | 터미널 챗봇. `config.MAX_TURNS`, `config.CHAT_DIR`(Git에 올리지 않는다) |
+| `MAX_TURNS` | 대화 하나에서 주고받을 수 있는 턴 수. 다 쓰면 새 대화를 권한다 |
+| `CHAT_DIR` | 저장한 대화를 두는 폴더. `HERE / "chats"`. 고객이 쓴 글이 그대로 들어 있으므로 `.gitignore`에 넣는다 |
 
-- 끝까지 받은 답만 기록에 더한다. 답은 글만 뽑지 않고 **블록 목록을 통째로** 넣는다. 고객이 스스로 멈춘 턴은 보여 준 글만 남긴다.
-- `message_stop` 없이 끝난 스트림은 실패다. 받은 데까지의 글은 기록하고 비용은 `null`이다.
+- 이 이름들도 **쓸 때마다** `config`에서 읽는다.
+
+### 3-2. `conversation.py`
+
+`Conversation(system, messages=…, id=…)`은 대화 하나의 기록이다. `messages`를 생략하면 **대화마다 새 빈 목록**, `id`를 생략하면 새 ID다.
+
+| 이름 | 뜻 |
+|---|---|
+| `system`, `messages`, `id` | 시스템 프롬프트, API에 보내는 모양의 메시지 목록, 저장할 때 파일 이름으로 쓰는 ID. 같은 순간에 만든 두 대화도 ID가 다르다 |
+| `turns: int` | 기록에 든 턴의 수(답의 수) |
+| `request(question) -> list[dict]` | 기록 뒤에 이번 질문을 붙인 **새 목록**. 기록은 바꾸지 않는다 |
+| `add_turn(question, content) -> None` | 끝까지 받은 턴을 더한다. 질문은 `{"role": "user", "content": question}`, 답은 `{"role": "assistant", "content": [블록…]}` |
+| `add_stopped_turn(question, shown) -> None` | 고객이 스스로 멈춘 턴을 더한다. 답의 자리에는 고객에게 **보여 준 글만** 텍스트 블록 하나로 넣는다. 보여 준 글이 없으면(공백뿐이어도) 아무것도 더하지 않는다 |
+| `save(folder) -> Path` | `folder / f"{id}.json"`에 UTF-8 JSON으로 저장한다. 폴더가 없으면 만든다. `id`, `system`, `messages` 칸이 있다. 같은 대화를 다시 저장하면 같은 파일을 덮어쓴다 |
+| `load(path, system) -> Conversation` | 클래스 메서드. 저장한 대화를 같은 ID로 연다. `system`은 **지금의** 시스템 프롬프트다 |
+
+- `content`는 SDK의 블록 객체나 딕셔너리의 목록이다. 글만 뽑지 않고 **블록을 통째로**, 받은 차례대로 저장할 수 있는 딕셔너리로 바꿔 넣는다. 내용이 빈 사고 블록(`"thinking": ""`)도 서명과 함께 그대로 둔다.
+- 저장했다 불러온 `messages`는 저장하기 전과 같다. 다만 저장할 때의 시스템 프롬프트가 `load()`에 준 것과 **다르면** 사고 블록(`thinking`, `redacted_thinking`)을 모두 뺀다. 이때 저장한 파일은 고치지 않는다.
+- 기록은 뒤에 **더하기만** 한다. 앞의 턴을 고치거나 빼지 않는다.
+
+### 3-3. `llm.py`에 더하는 것
+
+```python
+def stream(messages: str | list[dict], *, system: str | None = None, model: str | None = None,
+           max_tokens: int = config.MAX_TOKENS, purpose: str = "",
+           client: anthropic.Anthropic | None = None, **params) -> Iterator[str | CallResult]
+async def astream(client: anthropic.AsyncAnthropic, messages: str | list[dict], *, system: str | None = None,
+                  model: str | None = None, max_tokens: int = config.MAX_TOKENS, purpose: str = "",
+                  **params) -> AsyncIterator[str | CallResult]
+```
+
+- 답 글의 조각(`str`)을 **오는 대로** 내놓고, 끝까지 받으면 **마지막에** `CallResult`를 하나 내놓는다. 조각을 이어 붙이면 `CallResult.text`와 같다. 사고 블록의 내용은 내놓지 않는다.
+- 검사(1-2의 보내기 전에 막는 것과 호출 수), `model`의 기본값, 재시도, 기록은 `call()`과 같다. 검사는 첫 조각을 꺼낼 때 일어나도 된다. `call()`은 여전히 `stream`을 막는다.
+- `CallResult.first_text: float | None = None`: 요청을 보낸 뒤 **첫 답 글자**가 오기까지의 시간(초). 사고 블록은 답 글자가 아니다. 답 글이 없거나 `call()`·`acall()`로 받았으면 `None`.
+- 스트림이 열리기 **전의** 실패는 SDK가 다시 시도한다(2-2). **열린 뒤의** 실패는 아무도 다시 시도하지 않는다. 예외를 그대로 던진다.
+- `message_stop` 없이 끝난 스트림은 실패다. `anthropic.APIConnectionError`를 낸다. 받은 데까지로 `CallResult`를 만들지 않는다.
+- 받는 쪽이 멈추면(`KeyboardInterrupt`, 제너레이터의 `close()`, `astream()`의 취소) **연결을 닫고**, 기록을 남기고, 그 예외를 그대로 전한다.
+
+기록(1-4)에 `first_text` 칸을 더한다. 끝까지 받지 못한 호출의 줄은 이렇게 적는다.
+
+| 칸 | 값 |
+|---|---|
+| `ok` | `false` |
+| `text` | 받은 데까지의 글. 받은 글이 없거나 `LOG_TEXT`가 거짓이면 `null` |
+| `first_text`, `input_tokens`, `request_id`, `retries` | 아는 값. 스트림이 열렸으면 입력 토큰은 이미 왔다 |
+| `usable`, `status`, `stop_reason`, `output_tokens`, `cost_usd` | `null`. 출력 토큰은 마지막에 온다. 받은 글의 길이로 어림하지 않는다 |
+| `error_type`, `status_code` | 예외의 이름(멈춤이면 `KeyboardInterrupt`, `GeneratorExit`, `CancelledError`), 도중에 온 오류 이벤트면 `200` |
+
+### 3-4. `failures.py`가 더 나누는 것
+
+스트림 도중의 오류 이벤트는 SDK가 `anthropic.APIStatusError`(`status_code`가 200)로 낸다. 클래스로는 나눌 수 없으므로 **`e.type`으로** 나눈다. 2-3의 표보다 먼저 확인한다.
+
+| `status_code`가 200인 `APIStatusError`의 `type` | `kind_of()` |
+|---|---|
+| `overloaded_error`, `api_error` | `TEMPORARY` |
+| `rate_limit_error` | `LIMIT` |
+| 그 밖의 값, 모르는 값 | `OURS` |
+
+### 3-5. `fakes.py`에 더하는 것
+
+| 이름 | 뜻 |
+|---|---|
+| `streamed(text="가짜 답", stop_reason="end_turn", *, size=3, thinking=True, fail_at=None, failure=None)` | 스트리밍 200 응답. `text`를 `size`글자씩 나눠 보낸다. `thinking`이 참이면 내용이 빈 사고 블록이 앞에 온다 |
+| `fail_at`, `failure` | `fail_at`번째 글 조각(0부터)을 보낼 자리에서 망가진다. 그 앞의 조각은 보낸다. 조각 수 이상이면 글을 모두 보낸 뒤다. `failure`가 글(예: `"overloaded_error"`)이면 그 종류의 오류 이벤트를 보내고 끝낸다. `DISCONNECTED`나 `TIMEOUT`이면 그 자리에서 연결이 끊기거나 시간이 초과된다. `None`이면 `message_stop` 없이 본문이 끝난다 |
+| `FakeAPI(*replies, delay=0.0, gap=0.0)` | `gap`은 스트리밍 응답의 조각 사이에 쉬는 시간(초). 동기·비동기 클라이언트 모두에 듣는다 |
+
+- 진짜 API와 같은 차례의 이벤트를 보낸다: `message_start` → 블록마다 `content_block_start`·`content_block_delta`…·`content_block_stop` → `message_delta` → `message_stop`.
+
+### 3-6. `assistant.py` v2
+
+| 이름 | 뜻 |
+|---|---|
+| `VERSION` | `"v2"` |
+| `Reply(…, first_text=None, elapsed=None)` | 2-6의 칸 뒤에 둘을 더한다. **턴의** 시간(초)이다: 질문을 받은 때부터 첫 답 글자까지, 턴이 끝날 때까지. 재시도와 대신 쓴 모델의 호출까지 포함한다. 답 글이 하나도 나가지 않았으면 `first_text`는 `None` |
+| `stream_reply(conversation, question, *, client=None) -> Iterator[str \| Reply]` | 답 글의 조각을 오는 대로 내놓고 마지막에 `Reply`를 하나 내놓는다. 시스템 프롬프트는 `conversation.system`, 메시지는 `conversation.request(question)` |
+
+| 상황 | 내놓는 것 | `source`, `failure` | 대화 기록 |
+|---|---|---|---|
+| 쓸 수 있는 답을 끝까지 받음 | 조각들, 그 답의 `Reply` | `model`, `None` | 질문과 답을 더한다(블록 통째로) |
+| 스트림이 열리기 전에 기본 모델이 붐빔(2-6과 같은 조건) | `FALLBACK_MODEL`로 **한 번** 더. 규칙과 `purpose`는 2-6과 같다 | 답을 받으면 `fallback`, `None` | 위와 같다 |
+| 그 밖의 API 오류. 스트림이 열린 뒤의 오류·끊김은 글을 보였든 아니든 여기다 | 이미 내놓은 조각은 그대로 두고, `NOTICES[kind_of(e)]` | `notice`, `"종류: 예외 이름"` | 더하지 않는다 |
+| 쓸 수 없는 답(잘림, 거부, 빈 답) | 조각들, `NOTICES[UNUSABLE]`. `result`에 그 결과 | `notice`, `"unusable: 상태"` | 더하지 않는다 |
+| 고객이 멈춤(`KeyboardInterrupt`, 제너레이터의 `close()`) | `Reply`를 내놓지 않고 예외를 그대로 전한다. 연결을 닫는다 | | 보여 준 글만(`add_stopped_turn()`) |
+| 호출 한도(`CallLimitError`) | 이 턴에 아무것도 보내지 못했으면 그대로 드러낸다. 기본 모델은 실패했고 대신 쓸 모델만 막혔으면 기본 모델의 실패로 안내한다(`failure`는 `"종류: 예외 이름"`으로 시작한다) | | 더하지 않는다 |
+| 그 밖의 예외(버그) | 안내로 숨기지 않고 드러낸다 | | 더하지 않는다 |
+
+- `Reply.text`에는 안내만 넣는다. 앞에 나간 조각을 다시 넣지 않는다. 끊긴 글을 지울지, 두고 알릴지는 화면이 정한다.
+- 대화의 상태는 넘겨받은 `conversation`에만 둔다. 모듈에 두지 않는다. 두 고객의 대화가 섞이지 않아야 한다.
+- `ask()`, `reply_text()`, `reply()`, `uv run assistant.py "질문"`은 그대로 둔다.
+
+### 3-7. `chat.py`
+
+`uv run chat.py`는 터미널 챗봇이다. 표준 입력에서 한 줄씩 읽는다. 빈 줄은 건너뛴다. 입력이 끝나면(EOF) 종료 코드 0으로 끝난다.
+
+| 입력 | 하는 일 |
+|---|---|
+| `/new` | 새 대화를 시작한다. 앞의 대화를 보내지 않는다 |
+| `/save` | `config.CHAT_DIR`에 저장하고 이름을 보여 준다 |
+| `/list` | 저장한 대화의 이름(확장자를 뺀 파일 이름)을 보여 준다 |
+| `/load 이름` | 불러와 이어 간다. 없는 이름이면 알리고 지금 대화를 계속한다 |
+| `/quit` | 끝낸다 |
+| 답이 나오는 중의 `Ctrl+C` | 그 답만 멈추고 다음 질문을 받는다 |
+| 그 밖의 글 | `stream_reply()`로 답한다. 조각을 오는 대로 보여 준다 |
+
+- 턴마다 토큰·비용·첫 글자 시간·전체 시간과 이번 실행에서 쓴 비용을 보여 준다(모양은 명세가 정한다). 비용을 모르는 턴(끊김, 멈춤)이 있으면 0원으로 세지 않고 **"미확인"**이라는 말로 알린다.
+- 대화가 `config.MAX_TURNS`에 닿으면 보내지 않고 새 대화를 권한다. 호출 한도에 닿아도 오류로 끝나지 않고 안내를 보여 준다.
+- `uv run chat.py --fake`는 `fakes.py`의 가짜 스트림으로 답한다. 키가 없어도 되고, 네트워크로 나가지 않고, 진짜 호출 기록(`logs/calls.jsonl`)에 적지 않는다.
 
 ## 4장. 평가셋과 실행기 — 초안
 
@@ -425,5 +530,6 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | 무엇 | 언제 | 까닭 | 이어받는 것 |
 |---|---|---|---|
 | 1-2 `call()`의 `model` 기본값 | 2장 | 기본 인자 `model=config.MODEL`은 모듈을 불러올 때 한 번만 읽혀, 같은 프로그램 안에서 `config.MODEL`을 바꿔도 옛 모델로 보낸다. 2-1의 "`MODEL`은 쓸 때마다 읽는다"와 어긋난다 | 서명 `model: str \| None = None`. 생략하면 부를 때의 `config.MODEL`. 1장 코드는 2장에서 고치고, 2장 인수 테스트가 확인한다 |
+| 2-6 `VERSION`과 기록의 `purpose` | 3장부터 장마다 | 도우미가 바뀌면 버전이 오르고, 기록에서 버전끼리 견줄 수 있어야 한다. 버전을 글자로 적은 직접 만든 테스트는 이때 기대값을 고친다 | `purpose`는 언제나 `f"assistant-{VERSION}"`, 대신 쓴 모델은 그 뒤에 `-fallback` |
 | `uv run assistant.py`가 보여 주는 글 | 2장 | 실패해도 답해야 한다. `reply_text()`의 자리를 `reply()`가 잇는다 | `Reply.text`. 쓸 수 없는 답의 안내는 1장과 같다 |
 | `assistant.ask()`, `assistant.reply_text()` | 5장 | 도구를 쓰는 도우미는 질문 하나가 아니라 대화와 세션을 받는다 | `stream_reply()`와 `Reply.text` |

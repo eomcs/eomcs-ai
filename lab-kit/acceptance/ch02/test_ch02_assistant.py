@@ -1,6 +1,7 @@
 """2장 인수 테스트: 실패해도 알맞게 답하는 도우미 v1(약속 파일 2-6).
 
 요청 수는 config.MAX_RETRIES로 계산한다. 재시도가 SDK 한 층에서만 일어나야 이 수가 맞는다.
+도우미의 버전은 뒤의 장에서 오르고 Reply에는 칸이 늘어난다. 그래서 버전의 글자나 칸의 전체 목록에 매이지 않는다.
 """
 import asyncio
 import dataclasses
@@ -35,6 +36,11 @@ def ask(question: str = "안녕하세요", *, limit: float = 15) -> assistant.Re
                     "마감 시간(DEADLINE_SECONDS)을 걸고, 걸렸으면 안내로 답해야 한다")
 
 
+def purpose(tag: str = "") -> str:
+    """도우미의 호출에 붙는 이름표. 예: assistant-v1, assistant-v1-fallback"""
+    return f"assistant-{assistant.VERSION}{tag}"
+
+
 def models_called(api) -> list[str]:
     return [request["model"] for request in api.requests]
 
@@ -54,8 +60,8 @@ def _common_deadline(monkeypatch):
 
 # ── 이름 ──────────────────────────────────────────────────────
 def test_names_and_notices():
-    assert assistant.VERSION == "v1"
-    assert [f.name for f in dataclasses.fields(assistant.Reply)] == ["text", "source", "result", "failure"]
+    assert re.fullmatch(r"v[1-9]\d*", assistant.VERSION)  # 2장에서는 v1이다. v0에서 올리지 않았으면 실패한다
+    assert [f.name for f in dataclasses.fields(assistant.Reply)][:4] == ["text", "source", "result", "failure"]
     reply = assistant.Reply("글", "model")
     assert (reply.result, reply.failure) == (None, None)
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -82,7 +88,7 @@ def test_usable_answer_is_shown(api, log):
     assert isinstance(answer.result, llm.CallResult) and answer.result.text == answer.text
     assert models_called(api) == [config.MODEL]
     assert api.requests[0]["system"] == assistant.SYSTEM
-    assert log()[0]["purpose"] == "assistant-v1"
+    assert log()[0]["purpose"] == purpose()
 
 
 def test_sdk_retry_is_invisible_to_the_customer(api):
@@ -103,7 +109,7 @@ def test_fallback_when_the_model_is_busy(api, log, status, error_type):
     assert (answer.text, answer.source) == ("대신 답합니다.", "fallback")
     assert models_called(api) == [config.MODEL] * tries() + [config.FALLBACK_MODEL]
     # 대신 답했다는 사실이 기록에 남는다. 같은 토큰에 몇 배 값이다
-    assert [line["purpose"] for line in log()] == ["assistant-v1", "assistant-v1-fallback"]
+    assert [line["purpose"] for line in log()] == [purpose(), purpose("-fallback")]
 
 
 def test_notice_when_both_models_are_busy(api):
@@ -209,7 +215,7 @@ def test_deadline_is_shared_by_both_models(api, log, monkeypatch):
         assistant.NOTICES[TEMPORARY], "notice", "temporary: TimeoutError")
     assert models_called(api) == [config.MODEL] * 3 + [config.FALLBACK_MODEL]
     line = log()[-1]  # 끊은 폴백 호출도 기록에 남고, 비용은 모름이다
-    assert (line["purpose"], line["ok"], line["cost_usd"]) == ("assistant-v1-fallback", False, None)
+    assert (line["purpose"], line["ok"], line["cost_usd"]) == (purpose("-fallback"), False, None)
 
 
 # ── 버그는 드러낸다 ────────────────────────────────────────────

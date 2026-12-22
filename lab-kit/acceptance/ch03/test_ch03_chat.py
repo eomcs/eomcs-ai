@@ -1,0 +1,125 @@
+"""3장 인수 테스트: 터미널 챗봇(약속 파일 3-7). 프로그램을 띄워 표준 입력으로 말을 건다."""
+import json
+
+import pytest
+
+import assistant
+
+START = """
+import os, runpy, sys
+from pathlib import Path
+import config
+tmp = Path(os.environ["LAB_ACCEPTANCE_TMP"])
+config.LOG_PATH, config.CHAT_DIR = tmp / "chat-logs" / "calls.jsonl", tmp / "chats"
+{before}
+sys.argv = ["chat.py", *{args}]
+runpy.run_path("chat.py", run_name="__main__")
+"""
+
+# "여기서 멈춤"이 화면에 찍히는 순간 Ctrl+C를 누른 것과 같은 일을 한다
+PRESS_CTRL_C = """
+import _thread, signal
+signal.signal(signal.SIGINT, signal.default_int_handler)
+class Screen:
+    def __init__(self, real): self.real, self.pressed = real, False
+    def write(self, text):
+        count = self.real.write(text)
+        if "여기서 멈춤" in text and not self.pressed:
+            self.pressed = True
+            _thread.interrupt_main()
+        return count
+    def __getattr__(self, name): return getattr(self.real, name)
+sys.stdout = Screen(sys.stdout)
+"""
+
+
+@pytest.fixture
+def chat(run_python):
+    """chat("질문", "/save", …) → 화면에 나온 글. 마지막 줄 뒤에는 입력이 끝난다(EOF)."""
+    def run(*lines: str, before: str = "", args: list[str] = ()) -> str:
+        done = run_python(START.format(before=before, args=list(args)), stdin="\n".join(lines) + "\n")
+        assert done.returncode == 0 and "Traceback" not in done.stderr, done.stdout + done.stderr
+        return done.stdout
+    return run
+
+
+def contents(request: dict) -> list:
+    """요청에 실린 메시지의 글."""
+    return [m["content"] if isinstance(m["content"], str)
+            else "".join(b.get("text", "") for b in m["content"]) for m in request["messages"]]
+
+
+def test_remembers_the_conversation(api, chat):
+    api.stream("속상하셨", "겠습니다.")
+    api.stream("교환은 ", "문의해 주세요.")
+    screen = chat("머그컵이 깨져서 왔어요.", "", "그건 교환도 되나요?", "/quit", "이 줄은 읽지 않는다")
+    assert "속상하셨겠습니다." in screen and "교환은 문의해 주세요." in screen
+    assert [contents(r) for r in api.requests] == [
+        ["머그컵이 깨져서 왔어요."], ["머그컵이 깨져서 왔어요.", "속상하셨겠습니다.", "그건 교환도 되나요?"]]
+    assert "미확인" not in screen  # 비용을 모두 안다
+
+
+def test_new_starts_over(api, chat):
+    chat("첫 질문", "/new", "새 질문")
+    assert contents(api.requests[1]) == ["새 질문"]
+
+
+def test_save_quit_and_load(api, chat, tmp_path):
+    """프로그램을 껐다 켜도 이어 간다. 사고 블록도 서명까지 그대로 돌아간다."""
+    api.stream("기억해 ", "두겠습니다.", thinking=0)
+    chat("제 이름은 김하늘이에요.", "/save", "/quit")
+    [path] = (tmp_path / "chats").glob("*.json")
+    screen = chat("/list", f"/load {path.stem}", "제 이름이 뭐죠?")
+    assert path.stem in screen
+    sent = api.requests[1]["messages"]
+    assert contents(api.requests[1]) == ["제 이름은 김하늘이에요.", "기억해 두겠습니다.", "제 이름이 뭐죠?"]
+    assert sent[1]["content"][0].get("signature") == "sig_fake", "글만 저장했다. 블록을 통째로 저장한다"
+
+
+def test_load_of_a_missing_name_keeps_the_conversation(api, chat):
+    chat("첫 질문", "/load 없는-대화", "둘째 질문")
+    assert len(api.requests[1]["messages"]) == 3
+
+
+def test_ctrl_c_stops_only_the_answer(api, chat, tmp_path):
+    """멈춘 답은 보여 준 데까지만 남고, 챗봇은 다음 질문을 받는다."""
+    api.stream("반품은 ", "여기서 멈춤", *[" 나머지"] * 200, thinking=0, gap=0.02)
+    screen = chat("반품은요?", "그거 말고요.", before=PRESS_CTRL_C)
+    assert len(api.requests) == 2, screen
+    said = contents(api.requests[1])
+    assert said[0] == "반품은요?" and said[2] == "그거 말고요."
+    assert said[1].startswith("반품은 여기서 멈춤") and len(said[1]) < 60
+    assert "미확인" in screen  # 멈춘 답의 비용은 0원이 아니라 모름이다
+    first = json.loads((tmp_path / "chat-logs" / "calls.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert (first["ok"], first["cost_usd"]) == (False, None)
+
+
+def test_broken_answer_shows_notice_and_unknown_cost(api, chat):
+    api.stream("반품은 받으신", error="overloaded_error")
+    screen = chat("반품은요?", "다시 물어요.")
+    assert "반품은 받으신" in screen and assistant.NOTICES["temporary"] in screen
+    assert "미확인" in screen
+    assert contents(api.requests[1]) == ["다시 물어요."]  # 끊긴 턴은 남기지 않았다
+
+
+def test_long_conversation_is_not_sent(api, chat):
+    chat("하나", "둘", "셋", "/new", "넷", before="config.MAX_TURNS = 2")
+    assert [contents(r)[-1] for r in api.requests] == ["하나", "둘", "넷"]
+
+
+def test_call_limit_does_not_end_the_program(api, chat, tmp_path):
+    """한도에 닿아도 대화를 저장할 수 있어야 한다."""
+    limited = ("import assistant, llm\n"
+               "def stream_reply(*args, **options):\n"
+               "    raise llm.CallLimitError('한도')\n"
+               "    yield\n"
+               "assistant.stream_reply = stream_reply")
+    chat("질문", "/save", "/quit", before=limited)
+    assert api.requests == [] and len(list((tmp_path / "chats").glob("*.json"))) == 1
+
+
+def test_fake_mode_costs_nothing(api, chat, tmp_path):
+    """키 없이, 네트워크로 나가지 않고, 진짜 기록에 섞지 않는다."""
+    screen = chat("안녕하세요", "/quit", args=["--fake"], before="os.environ.pop('ANTHROPIC_API_KEY', None)")
+    assert len(screen) > 20 and api.requests == []
+    assert not (tmp_path / "chat-logs" / "calls.jsonl").exists()

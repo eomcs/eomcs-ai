@@ -5,6 +5,7 @@ SDK가 그 주소로 요청하게 한다. 그래서 여기의 테스트는 "무�
 """
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -25,19 +26,25 @@ class FakeAPI:
         self.requests: list[dict] = []   # 받은 요청의 본문(보낸 차례대로)
         self.headers: list[dict] = []
         self._replies: list[dict] = []
+        self.hung_up = threading.Event()  # 스트리밍 답을 보내는 도중에 클라이언트가 연결을 닫았다
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
             def do_POST(self) -> None:
-                body = self.rfile.read(int(self.headers.get("content-length", 0)))
-                fake.requests.append(json.loads(body))
+                body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
+                fake.requests.append(body)
                 fake.headers.append({k.lower(): v for k, v in self.headers.items()})
                 reply = fake._replies.pop(0) if fake._replies else fake._message([{"type": "text", "text": "가짜 답"}])
                 if reply.get("drop"):          # 답하지 않고 연결을 끊는다
                     self.close_connection = True
                     self.connection.close()
+                    return
+                if body.get("stream") is True and reply.get("status") == 200:
+                    reply = {"stream": fake._events(reply["body"])} | reply  # say()로 정한 답도 이벤트로 나눠 보낸다
+                if reply.get("stream"):
+                    self._stream(reply)
                     return
                 if reply.get("hang"):          # 한참 아무것도 보내지 않는다. 그사이 클라이언트가 끊을 수 있다
                     time.sleep(reply["hang"])
@@ -56,10 +63,37 @@ class FakeAPI:
                 except (BrokenPipeError, ConnectionError):
                     self.close_connection = True  # 기다리다 지친 클라이언트가 먼저 끊었다
 
+            def _stream(self, reply: dict) -> None:
+                """이벤트를 하나씩 보낸다. 숫자는 쉬는 시간(초), "cut"은 말없이 연결을 끊는 자리다."""
+                try:
+                    self.send_response(200)
+                    self.send_header("content-type", "text/event-stream; charset=utf-8")
+                    self.send_header("transfer-encoding", "chunked")
+                    self.send_header("request-id", "req_fake")
+                    self.end_headers()
+                    for item in reply["stream"]:
+                        if item == "cut":
+                            self.close_connection = True
+                            self.connection.shutdown(socket.SHUT_RDWR)
+                            return
+                        if isinstance(item, (int, float)):
+                            time.sleep(item)
+                            continue
+                        data = f"event: {item['type']}\ndata: {json.dumps(item, ensure_ascii=False)}\n\n".encode()
+                        self.wfile.write(f"{len(data):x}\r\n".encode() + data + b"\r\n")
+                    self.wfile.write(b"0\r\n\r\n")
+                except OSError:
+                    self.close_connection = True
+                    fake.hung_up.set()
+
             def log_message(self, *args) -> None:
                 pass
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class Server(ThreadingHTTPServer):
+            def handle_error(self, request, client_address) -> None:
+                """클라이언트가 도중에 끊는 것도 시험의 일부다. 화면에 남기지 않는다."""
+
+        self._server = Server(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True
         self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
@@ -71,9 +105,58 @@ class FakeAPI:
             "content": content, "stop_reason": stop_reason, "stop_sequence": None,
             "usage": {"input_tokens": 1000, "output_tokens": 200} if usage is None else usage}}
 
+    @staticmethod
+    def _events(message: dict, pieces: list[str] | None = None, gap: float = 0.0) -> list:
+        """응답 하나를 진짜 API가 보내는 차례의 이벤트로 나눈다. pieces는 텍스트 블록의 글을 나눈 조각이다."""
+        events: list = [
+            {"type": "message_start", "message": message | {
+                "content": [], "stop_reason": None, "usage": message["usage"] | {"output_tokens": 1}}},
+            {"type": "ping"}]
+        for index, block in enumerate(message["content"]):
+            if block["type"] == "text":
+                empty, text = {"type": "text", "text": ""}, block["text"]
+                parts = pieces if pieces is not None else [text[i:i + 3] for i in range(0, len(text), 3)]
+                deltas = [{"type": "text_delta", "text": part} for part in parts]
+            elif block["type"] == "thinking":
+                empty = {"type": "thinking", "thinking": "", "signature": ""}
+                deltas = [{"type": "thinking_delta", "thinking": block["thinking"]},
+                          {"type": "signature_delta", "signature": block["signature"]}]
+            else:
+                empty, deltas = block, []
+            events.append({"type": "content_block_start", "index": index, "content_block": empty})
+            for delta in deltas:
+                events += [gap] * bool(gap) + [{"type": "content_block_delta", "index": index, "delta": delta}]
+            events.append({"type": "content_block_stop", "index": index})
+        events += [{"type": "message_delta", "delta": {"stop_reason": message["stop_reason"], "stop_sequence": None},
+                    "usage": {"output_tokens": message["usage"]["output_tokens"]}}, {"type": "message_stop"}]
+        return events
+
+    def stream(self, *pieces: str, stop_reason: str = "end_turn", thinking: float | None = None, gap: float = 0.0,
+               error: str | None = None, cut: bool = False, no_stop: bool = False) -> None:
+        """다음 요청에 스트리밍으로 답한다. 글을 pieces 그대로 나눠 보낸다. 조각이 없으면 텍스트 블록도 없다.
+
+        thinking은 답하기 전에 생각하는 시간(초)이다. 0이어도 내용이 빈 사고 블록이 하나 온다.
+        error, cut, no_stop은 pieces를 모두 보낸 뒤에 망가뜨리는 방법이다: 그 종류의 오류 이벤트를 보내고 끝낸다,
+        말없이 연결을 끊는다, message_stop만 빼고 정상으로 끝낸다.
+        """
+        content = [] if thinking is None else [{"type": "thinking", "thinking": "", "signature": "sig_fake"}]
+        content += [{"type": "text", "text": "".join(pieces)}] if pieces or error or cut else []
+        reply = self._message(content, stop_reason)
+        events = self._events(reply["body"], list(pieces), gap)
+        if thinking:
+            events.insert(3, thinking)  # 사고 블록이 열린 뒤에 쉰다
+        if error or cut:
+            events = events[:-3] + [{"type": "error", "error": {"type": error, "message": "가짜 오류"}} if error else "cut"]
+        elif no_stop:
+            events = events[:-1]
+        self._replies.append({"stream": events})
+
     def say(self, text: str | None = None, stop_reason: str = "end_turn", *, content: list[dict] | None = None,
             usage: dict | None = None) -> None:
-        """다음 요청에 HTTP 200으로 답한다. 글 하나면 text, 블록을 직접 정하려면 content."""
+        """다음 요청에 HTTP 200으로 답한다. 글 하나면 text, 블록을 직접 정하려면 content.
+
+        스트리밍을 부탁한 요청에는 같은 답을 이벤트로 나눠 보낸다. 조각·속도·도중의 실패를 정하려면 stream()을 쓴다.
+        """
         if content is None:
             content = [] if text is None else [{"type": "text", "text": text}]
         self._replies.append(self._message(content, stop_reason, usage))
@@ -101,6 +184,7 @@ class FakeAPI:
     def reset(self) -> None:
         self.requests.clear()
         self.headers.clear()
+        self.hung_up.clear()
         self._replies.clear()
 
 
