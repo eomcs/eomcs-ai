@@ -64,13 +64,14 @@
 ### 1-2. `llm.py`의 함수
 
 ```python
-def call(messages: str | list[dict], *, system: str | None = None, model: str = config.MODEL,
+def call(messages: str | list[dict], *, system: str | None = None, model: str | None = None,
          max_tokens: int = config.MAX_TOKENS, purpose: str = "", **params) -> CallResult
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float
 def get_client() -> anthropic.Anthropic
 class CallLimitError(Exception)
 ```
 
+- `model`을 생략하면(`None`) **부를 때의** `config.MODEL`을 쓴다. 기본 인자에 `config.MODEL`을 적으면 모듈을 불러올 때의 값으로 굳어, 같은 프로그램 안에서 설정을 바꿔도 옛 모델로 보낸다. 이 줄은 2장에서 고쳤다("바뀌는 약속"). 2장 인수 테스트가 확인한다.
 - `messages`가 글이면 사용자 메시지 하나로 바꿔 보낸다. `system`이 `None`이면 보내지 않는다. `params`(예: `output_config`)는 API에 그대로 넘긴다. `purpose`는 기록에만 쓰고 보내지 않는다.
 - **보내기 전에 막는 것**: `params`의 `stream`과 `extra_body`, `PRICES`에 없는 모델, 1보다 작거나 `MAX_TOKENS_LIMIT`보다 큰 `max_tokens`는 `ValueError`. 호출 수가 `MAX_CALLS_PER_RUN`에 닿으면 `CallLimitError`. 막힌 요청은 보내지도, 기록하지도 않는다.
 - 호출 수에는 **실패한 호출도** 센다. `ValueError`로 막힌 요청은 세지 않는다.
@@ -154,7 +155,7 @@ class CallLimitError(Exception)
 |---|---|
 | `TIMEOUT_SECONDS` | 한 번 시도할 때 데이터가 오지 않아도 기다리는 시간(초). 연결 말고 나머지 단계(읽기·쓰기·연결 풀)에 쓴다 |
 | `CONNECT_TIMEOUT_SECONDS` | 서버와 연결될 때까지 기다리는 시간(초). `TIMEOUT_SECONDS`보다 크지 않다 |
-| `MAX_RETRIES` | SDK가 다시 시도하는 횟수 |
+| `MAX_RETRIES` | SDK가 다시 시도하는 횟수. **공통 실습에서는 2**(SDK의 기본값). 표 A의 요청 수와 인수 테스트의 기대값이 이 값을 전제로 한다 |
 | `DEADLINE_SECONDS` | 고객의 질문 하나에 쓰는 시간 전체(초). 재시도와 대신 답하기까지 포함한다 |
 | `FALLBACK_MODEL` | 기본 모델 대신 답할 모델. `PRICES`에 단가가 있어야 한다 |
 
@@ -165,20 +166,21 @@ class CallLimitError(Exception)
 ```python
 def make_client(**options) -> anthropic.Anthropic
 def make_async_client(**options) -> anthropic.AsyncAnthropic
-def call(messages, *, system=None, model=config.MODEL, max_tokens=config.MAX_TOKENS, purpose="",
+def call(messages, *, system=None, model=None, max_tokens=config.MAX_TOKENS, purpose="",
          client: anthropic.Anthropic | None = None, **params) -> CallResult
 async def acall(client: anthropic.AsyncAnthropic, messages: str | list[dict], *, system: str | None = None,
-                model: str = config.MODEL, max_tokens: int = config.MAX_TOKENS, purpose: str = "",
+                model: str | None = None, max_tokens: int = config.MAX_TOKENS, purpose: str = "",
                 **params) -> CallResult
 ```
 
 - `make_client()`와 `make_async_client()`가 시간 제한(`anthropic.Timeout(TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS)`)과 재시도(`max_retries=MAX_RETRIES`)를 정하는 **단 한 곳**이다. `options`로 넘긴 값이 그것을 덮어쓴다. `get_client()`는 `make_client()`로 만든다.
 - **재시도는 SDK 한 층에서만** 한다. `call()`과 `acall()`은 실패한 요청을 다시 보내지 않는다. SDK가 속에서 다시 시도해도 기록은 한 줄이다(1-4).
 - `call(…, client=None)`은 `client`가 없으면 `get_client()`를 쓴다.
+- `call()`과 `acall()`은 `model`을 생략하면 **부를 때의** `config.MODEL`을 쓴다(1-2). 적으면 적은 모델을 쓴다.
 - `acall()`은 `call()`과 같은 검사(1-2의 보내기 전에 막는 것과 호출 수)를 거치고 같은 기록을 남긴다. 클라이언트는 부르는 쪽이 넘긴다. 여러 호출이 클라이언트 하나를 함께 쓴다.
 - `acall()`이 취소되면(마감 시간) 기록을 남기고 취소를 그대로 전한다. 그 줄의 비용은 `null`이다.
 - `CallResult.retries: int = 0`: SDK가 속에서 다시 시도한 횟수.
-- 기록(1-4)에 `retries` 칸을 더한다. 답을 받았으면 그 횟수, 받지 못했으면 아는 만큼, 모르면 `null`.
+- 기록(1-4)에 `retries` 칸을 더한다. 답을 받았으면 그 횟수, 받지 못했으면 아는 만큼, 모르면 `null`. **실제로 다시 시도한 횟수**를 적는다. `MAX_RETRIES`를 옮겨 적지 않는다. 같은 529라도 서버가 다시 시도하지 말라고 하면(`x-should-retry: false`) SDK는 한 번만 보내고 횟수는 0이다.
 
 ### 2-3. `failures.py`
 
@@ -226,7 +228,7 @@ async def run_all(items, work, *, concurrency: int = 5, pacer=None) -> list
 - 결과는 `items`의 **차례 그대로**다. API 오류(`anthropic.APIError`)나 `TimeoutError`로 실패한 자리에는 그 예외가 들어가고 나머지는 계속한다.
 - 그 밖의 예외는 결과에 넣지 않고 **드러낸다**(`ExceptionGroup`에 싸여도 된다). `asyncio.gather(…, return_exceptions=True)`처럼 버그까지 결과에 섞지 않는다.
 - 계속해도 소용없는 실패(`AuthenticationError`, `PermissionDeniedError`, `NotFoundError`, `EnforcedSpendLimitReachedError`)를 만나면 **남은 일을 시작하지 않고** 그 예외를 드러낸다.
-- `pacer`가 있으면 일 하나를 시작하기 전마다 `await pacer.wait()`를 한 번 부른다. 1분에 보낼 수를 고르게 하는 데 쓴다.
+- `pacer`가 있으면 일 하나를 시작하기 전마다 `await pacer.wait()`를 한 번 부른다. 1분에 보낼 수를 고르게 하는 데 쓴다. 동시 실행 자리를 **얻은 뒤**, 일을 시작하기 **바로 전에** 기다린다. 일을 마친 뒤나 처음에 몰아서, 또는 자리를 얻기 전에 기다리면 기다린 횟수는 같아도 요청이 몰려 나간다.
 
 ### 2-6. `assistant.py` v1
 
@@ -421,5 +423,6 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 
 | 무엇 | 언제 | 까닭 | 이어받는 것 |
 |---|---|---|---|
+| 1-2 `call()`의 `model` 기본값 | 2장 | 기본 인자 `model=config.MODEL`은 모듈을 불러올 때 한 번만 읽혀, 같은 프로그램 안에서 `config.MODEL`을 바꿔도 옛 모델로 보낸다. 2-1의 "`MODEL`은 쓸 때마다 읽는다"와 어긋난다 | 서명 `model: str \| None = None`. 생략하면 부를 때의 `config.MODEL`. 1장 코드는 2장에서 고치고, 2장 인수 테스트가 확인한다 |
 | `uv run assistant.py`가 보여 주는 글 | 2장 | 실패해도 답해야 한다. `reply_text()`의 자리를 `reply()`가 잇는다 | `Reply.text`. 쓸 수 없는 답의 안내는 1장과 같다 |
 | `assistant.ask()`, `assistant.reply_text()` | 5장 | 도구를 쓰는 도우미는 질문 하나가 아니라 대화와 세션을 받는다 | `stream_reply()`와 `Reply.text` |

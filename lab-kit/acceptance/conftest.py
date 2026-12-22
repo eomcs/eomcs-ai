@@ -49,6 +49,8 @@ class FakeAPI:
                     self.send_header("request-id", "req_fake")
                     if reply.get("wait_ms", 1) is not None:  # SDK가 다시 시도하기 전에 기다릴 시간
                         self.send_header("retry-after-ms", str(reply.get("wait_ms", 1)))
+                    for name, value in reply.get("headers", {}).items():
+                        self.send_header(name, value)
                     self.end_headers()
                     self.wfile.write(data)
                 except (BrokenPipeError, ConnectionError):
@@ -77,15 +79,16 @@ class FakeAPI:
         self._replies.append(self._message(content, stop_reason, usage))
 
     def fail(self, status: int, error_type: str, message: str = "가짜 오류", *, times: int = 1,
-             code: str | None = None, wait_ms: int | None = 1) -> None:
+             code: str | None = None, wait_ms: int | None = 1, headers: dict[str, str] | None = None) -> None:
         """다음 요청에 오류로 답한다. SDK가 다시 시도하는 오류라면 times를 넉넉히 준다.
 
         code는 error.details.error_code(예: 월 지출 상한의 "enforced_spend_limit_reached").
         wait_ms는 retry-after-ms 헤더로 알려 줄 대기 시간이다. None이면 알려 주지 않는다.
+        headers는 응답에 더할 헤더다(예: 다시 시도하지 말라는 {"x-should-retry": "false"}).
         """
         error = {"type": error_type, "message": message} | ({"details": {"error_code": code}} if code else {})
         body = {"type": "error", "error": error, "request_id": "req_fake"}
-        self._replies += [{"status": status, "body": body, "wait_ms": wait_ms}] * times
+        self._replies += [{"status": status, "body": body, "wait_ms": wait_ms, "headers": headers or {}}] * times
 
     def drop(self, *, times: int = 1) -> None:
         """답하지 않고 연결을 끊는다."""

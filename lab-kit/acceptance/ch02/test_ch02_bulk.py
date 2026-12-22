@@ -133,3 +133,23 @@ def test_pacer_is_awaited_before_each_item():
     counter = Counter()
     assert run(run_all(range(4), counter.work, concurrency=2, pacer=Pacer())) == [0, 1, 2, 3]
     assert Pacer.waits == 4
+
+
+def test_pacer_wait_comes_right_before_each_item():
+    """한 건씩 처리하면 "대기 완료 → 작업 시작"이 네 번 되풀이된다(약속 2-5).
+    작업 뒤에 기다리거나, 처음에 몰아서 기다리거나, 동시 실행 자리를 얻기 전에 기다리면 이 순서가 어긋난다.
+    그런 코드는 기다린 횟수가 맞아도 요청 간격을 지키지 못한다."""
+    events = []
+
+    class Pacer:
+        async def wait(self):
+            await asyncio.sleep(0.01)
+            events.append("대기 완료")
+
+    async def work(item):
+        events.append("작업 시작")
+        await asyncio.sleep(0.01)
+        return item
+
+    assert run(run_all(range(4), work, concurrency=1, pacer=Pacer())) == [0, 1, 2, 3]
+    assert events == ["대기 완료", "작업 시작"] * 4
