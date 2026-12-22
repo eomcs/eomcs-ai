@@ -13,6 +13,7 @@ from pathlib import Path
 import config
 tmp = Path(os.environ["LAB_ACCEPTANCE_TMP"])
 config.LOG_PATH, config.CHAT_DIR = tmp / "chat-logs" / "calls.jsonl", tmp / "chats"
+config.MAX_TURNS = config.CHAT_MAX_CALLS = 1000  # 학습자가 정한 값에 걸리지 않게. 한도를 보는 테스트만 before에서 낮춘다
 {before}
 sys.argv = ["chat.py", *{args}]
 runpy.run_path("chat.py", run_name="__main__")
@@ -51,10 +52,14 @@ def contents(request: dict) -> list:
             else "".join(b.get("text", "") for b in m["content"]) for m in request["messages"]]
 
 
+def unknowns(screen: str) -> list[int]:
+    """화면이 차례로 알린 "미확인 N번"의 N."""
+    return [int(n) for n in re.findall(r"미확인\s*(\d+)\s*번", screen)]
+
+
 def unknown_calls(screen: str) -> int:
-    """화면이 마지막으로 알린 "미확인 N번"의 N. 알리지 않았으면 0."""
-    found = re.findall(r"미확인\s*(\d+)\s*번", screen)
-    return int(found[-1]) if found else 0
+    """마지막으로 알린 N. 알리지 않았으면 0."""
+    return [0, *unknowns(screen)][-1]
 
 
 def test_remembers_the_conversation(api, chat):
@@ -120,10 +125,17 @@ def test_unknown_cost_is_counted_per_call(api, chat, failed_calls):
 
 
 def test_unknown_calls_add_up_over_the_run(api, chat):
-    """끊긴 턴 하나, 두 모델 모두 실패한 턴 하나, 성공한 턴 하나: 1 + 2 + 0."""
+    """끊긴 턴(1), 두 모델 모두 실패한 턴(+2), 정상인 턴 둘(+0). 누계는 정상인 턴에서도 보인다: 1 → 3 → 3 → 3."""
     api.stream("반품은", cut=True)
     api.fail(529, "overloaded_error", times=(config.MAX_RETRIES + 1) * 2)
-    assert unknown_calls(chat("하나", "둘", "셋")) == 3
+    api.stream("셋째 답입니다.")
+    api.stream("넷째 답입니다.")
+    screen = chat("하나", "둘", "셋", "넷")
+    assert "셋째 답입니다." in screen and "넷째 답입니다." in screen, screen
+    failed, rest = screen.split("셋째 답입니다.")
+    third, _ = rest.split("넷째 답입니다.")  # 끝인사에 붙인 합계를 셋째 턴의 것으로 잘못 읽지 않게 여기서 자른다
+    assert list(dict.fromkeys(unknowns(failed))) == [1, 3], screen
+    assert set(unknowns(third)) == {3}, screen
 
 
 def test_long_conversation_is_not_sent(api, chat):
