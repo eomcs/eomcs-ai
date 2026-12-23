@@ -1,2 +1,4 @@
 ch*/data/*.csv -text
 ch*/data/*.tsv -text
+ch*/data/*.json -text
+ch*/data/*.jsonl -text

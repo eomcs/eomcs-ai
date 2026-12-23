@@ -1,0 +1,30 @@
+{
+  "period": {
+    "from": "2026-11-01",
+    "to": "2026-11-10",
+    "timezone": "Asia/Seoul"
+  },
+  "models": [
+    {
+      "model": "demo-small",
+      "calls": 5967,
+      "input_tokens": 8182865,
+      "output_tokens": 1244926,
+      "cost_micro_usd": 14407495
+    },
+    {
+      "model": "demo-medium",
+      "calls": 3117,
+      "input_tokens": 4211750,
+      "output_tokens": 663212,
+      "cost_micro_usd": 22583430
+    },
+    {
+      "model": "demo-large",
+      "calls": 906,
+      "input_tokens": 1228905,
+      "output_tokens": 207125,
+      "cost_micro_usd": 11322650
+    }
+  ]
+}
