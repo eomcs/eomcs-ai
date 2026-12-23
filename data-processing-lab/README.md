@@ -137,6 +137,8 @@
 
 ### 6장. SQL I: 데이터베이스와 조회
 
+📘 학습 교재: [ch06.md](ch06.md)
+
 - **왜 데이터베이스인가** — 1단계 고급 과정 1장 다시 보기(파일로 저장할 때의 한계: 검색, 동시 수정, 데이터 양), 데이터베이스가 대신 해 주는 일(조회, 여러 사용자의 동시 접근, 규칙 지키기, 트랜잭션), 관계형 데이터베이스와 SQL, 파일 하나로 된 SQLite와 서버로 동작하는 PostgreSQL·MySQL, LLM 서비스에서 데이터베이스가 쓰이는 곳(대화 기록, 사용자 정보, 평가 결과, pgvector)
 - **도구** — `sqlite3` 명령(`.tables`, `.schema`, `.mode`, `.headers on`, `.import`로 CSV 불러오기), VS Code의 SQLite 확장 또는 DB Browser for SQLite, 노트북에서 `pd.read_sql_query()`로 실행하고 결과를 표로 보기, 교재 제공 쇼핑몰 데이터베이스 열기(3~5장의 CSV와 같은 내용)
 - **SELECT 기본** — `SELECT`와 `FROM`, 열 고르기와 별칭(`AS`), 계산한 열, `DISTINCT`, `ORDER BY`(여러 기준, `DESC`), `LIMIT`·`OFFSET`, 읽기 쉬운 SQL 쓰기(키워드 대문자, 절마다 줄 나누기)
