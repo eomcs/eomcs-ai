@@ -153,6 +153,8 @@
 
 ### 7장. SQL II: 테이블 설계·JOIN·파이썬 연결
 
+📘 학습 교재: [ch07.md](ch07.md)
+
 - **테이블 나누기** — 한 표에 모두 담을 때 생기는 문제(같은 정보의 반복, 한 곳만 고쳐 생기는 불일치), 정규화의 직관(한 칸에 값 하나, 한 가지 사실은 한 곳에만), 기본키와 외래키, 일대다 관계, 다대다 관계와 연결 테이블, ERD 그리기(1단계 고급 과정 2장 다시 보기), 2장에서 나눈 "주문"과 "주문 항목" 표 다시 보기
 - **JOIN** — `INNER JOIN`, `LEFT JOIN`과 짝이 없는 행 찾기(`WHERE 오른쪽.id IS NULL`), 세 개 이상의 테이블 잇기, 테이블 별칭, JOIN한 뒤 행이 불어나 합계가 부풀려지는 함정(5장의 `merge()`와 같은 문제), 키가 NULL인 행은 짝지어지지 않아 pandas의 `merge()`와 결과가 달라진다는 점, `RIGHT JOIN`·`FULL OUTER JOIN`·자기 자신과의 JOIN은 이름과 쓰임만, 실습: 5장의 주문 세 건을 SQL로 검산한 뒤 고객 등급별 재구매율을 `COUNT(DISTINCT ...)`로 다시 풀어 비교하기, (과제) 상품 분류별 매출을 SQL로 다시 풀기
 - **테이블 만들기** — `CREATE TABLE`, SQLite의 유연한 타입 처리와 `STRICT` 테이블, 제약 조건(`PRIMARY KEY`, `NOT NULL`, `UNIQUE`, `CHECK`, `DEFAULT`, `FOREIGN KEY ... REFERENCES`), SQLite에서는 `PRAGMA foreign_keys = ON`을 해야 외래키 검사가 동작하고 이 설정은 연결마다 따로 해야 한다는 점, 외래키 열이 NULL이면 검사를 통과하므로 반드시 있어야 하는 관계에는 `NOT NULL`도 함께 쓰기, 날짜와 JSON 값을 어떤 형태로 저장할지, `ALTER TABLE`과 `DROP TABLE`
