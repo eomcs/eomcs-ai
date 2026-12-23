@@ -89,6 +89,8 @@
 
 ### 3장. pandas I: 표 읽고 살펴보기
 
+📘 학습 교재: [ch03.md](ch03.md)
+
 - **pandas가 필요한 이유** — 2장의 집계 코드를 다시 보기, 행을 하나씩 도는 대신 열 단위로 계산하기, 엑셀·SQL과 비교한 pandas의 위치, 노트북에서 탐색하고 정리된 코드는 모듈로 옮기는 작업 방식(개발 도구 9장)
 - **Series와 DataFrame** — 열 하나는 Series, 여러 열의 표는 DataFrame, 인덱스와 열 이름, 열마다 하나의 자료형(`dtype`), 리스트·딕셔너리로 만들기, 연산할 때 인덱스 기준으로 줄을 맞춘다는 점(인덱스가 다른 두 Series를 더하면 생기는 일)
 - **파일 읽기** — `read_csv()`의 주요 인자(`encoding`, `sep`, `usecols`, `dtype` — 우편번호·상품 코드는 문자열로, `parse_dates`, `na_values`, `thousands`, `nrows`), `read_excel()`(`sheet_name`, `header`, `skiprows`), `read_json()`과 `lines=True`(깨진 줄이 하나라도 있으면 전체 읽기가 실패하므로 2장에서 저장한 정상 JSONL을 읽는다), `read_json()`은 따옴표로 감싼 `"0007"`도 숫자 7로 바꾸므로 번호·전화번호 열은 `dtype`으로 문자열로 지정하기, `dtype`에 적은 열 이름이 틀리면 오류 없이 무시된다는 점, 1장 실습 파일을 pandas로 다시 읽어 보기, 읽자마자 확인할 것(행 수, 열 이름, 타입)
