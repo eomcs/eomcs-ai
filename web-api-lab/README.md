@@ -38,6 +38,8 @@
 
 ### 1장. 시작하기: 웹은 어떻게 동작하는가
 
+📘 학습 교재: [ch01.md](ch01.md)
+
 - **웹·API 기초 과정의 지도** — 1단계와 앞선 과정에서 API를 써 본 경험(날씨·환율 알리미, `requests`, `httpx.AsyncClient`, `curl`)과 이 과정의 장 연결, Claude Code·LLM SDK·브라우저가 하는 일도 결국 HTTP 요청이라는 관점, 이 과정이 끝나면 LLM API 호출 코드를 한 줄씩 설명할 수 있게 된다는 목표
 - **실습 환경** — 실습 폴더·가상환경·Git 저장소 준비, httpx·requests·python-dotenv 설치, `curl` 버전 확인(Windows에서는 `curl.exe`), 브라우저 개발자 도구 열기, 교재 제공 로컬 에코 서버 실행하기(`localhost:8000`, 서버는 터미널을 하나 더 열어 실행 — 개발 도구 3장)
 - **선행 과정 점검** — 이 과정이 기대는 것 다시 확인: JSON 문자열과 딕셔너리 변환(`json.loads()`/`json.dumps()`), 예외 처리와 예외의 전파, 환경 변수와 `.env`·`.gitignore`(개발 도구), `localhost`와 포트, 재시도 데코레이터·Pydantic·pytest(파이썬 중급)
