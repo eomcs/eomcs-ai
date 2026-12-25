@@ -64,6 +64,8 @@
 
 ### 3장. REST API와 API 문서 읽기
 
+📘 학습 교재: [ch03.md](ch03.md)
+
 - **API의 종류** — API는 프로그램끼리의 약속이라는 것, 웹 API의 여러 형태(REST, GraphQL, gRPC, WebSocket)의 이름과 쓰임, LLM API·임베딩 API·벡터 DB 대부분이 "HTTP로 JSON을 주고받는" REST 스타일이라는 점
 - **REST의 핵심 개념** — 리소스와 URI, 목록과 개별 항목(`/posts`, `/posts/42`), 하위 리소스(`/posts/42/comments`), 메서드로 동작 표현하기(만들기·읽기·고치기·지우기와 POST·GET·PUT/PATCH·DELETE의 대응), 상태 코드로 결과 표현하기, 경로에 동사를 넣는 설계(`/getUser`, `/deletePost`)와 비교하기, PUT(통째로 바꾸기)과 PATCH(일부만 바꾸기)의 차이, 실제 API는 교과서대로의 REST가 아닌 경우가 많다는 점(LLM API의 `POST /v1/messages`는 "답 생성 요청"이라는 동작)
 - **연습용 REST API 다뤄 보기** — 실습: JSONPlaceholder 같은 연습용 API로 목록 조회·하나 조회·만들기·고치기·지우기를 `curl`과 httpx로 해 보기, 만들기 결과의 201과 돌려받은 ID, 없는 항목의 404, 연습용 API는 실제로 저장하지 않는다는 점(6장에서 진짜로 저장하는 API를 만든다)
