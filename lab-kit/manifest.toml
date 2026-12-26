@@ -158,3 +158,13 @@ sha256 = "b08543042bd0368d1d5eaf1e3245316b1f65db7406fffbe3b2c5e750ef8f8ec4"
 since = "ch09"
 file = "data/responses-stream-example.jsonl"
 sha256 = "3eaa09f54f73d61cc57fafafa293574817ddba0e763b825ed4e17691e44b51f1"
+
+[[fingerprint]]
+since = "rag02"
+file = "evals/harumarket-v2.jsonl"
+sha256 = "3f915bd5c1f6c1317bf94b41015b5faa6952beb74e0bfb384d7a9fe23334921e"
+
+[[fingerprint]]
+since = "rag02"
+file = "evals/search-v1.jsonl"
+sha256 = "dc1ad3b04f387ea5d0509e25f0e8ffc79e4992bffa313b5ce615fab9d9d680bb"

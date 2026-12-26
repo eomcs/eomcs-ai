@@ -1356,6 +1356,141 @@ v6가 규정집을 통째로 넣던 자리에, 질문과 가까운 조각을 찾
 
 ---
 
+## RAG 2장. 근거 단위와 평가셋 2판 — 확정
+
+자를 새로 만드는 장이다. 답하는 방법은 `rag-v1` 그대로이고, 근거를 적는 법, 세는 규칙, 남기는 기록이 늘어난다. 앞의 모듈에는 이름과 칸을 **더하기만** 한다. 1판의 파일, 문항의 지문(`input_hash`, `expected_hash`), 실행 기록은 바뀌지 않는다.
+
+### 12-1. `config.py`에 더하는 것
+
+| 이름 | 기본값 | 환경 변수 | 뜻 |
+|---|---|---|---|
+| `EVALSET_V2_PATH` | `evals/harumarket-v2.jsonl` | | 평가셋 2판. 교재 제공 |
+| `SEARCHSET_PATH` | `evals/search-v1.jsonl` | `LAB_SEARCHSET`(저장소 안의 경로) | 검색 평가셋. 교재 제공 |
+| `SEARCH_RUNS_DIR` | `evals/search-runs` | | 검색만 잰 기록 |
+| `FAITHFUL_DIR` | `evals/faithful` | | 사람이 매긴 근거 충실도. 실행마다 `<실행 ID>.jsonl` |
+| `RAG_CANDIDATES` | 10 | `LAB_RAG_CANDIDATES` | 기록에 남길 1단계 후보의 수. 넣는 것은 여전히 `RAG_TOP_K`개다 |
+
+모두 부를 때마다 읽는다. `evals/search-runs/`와 `evals/faithful/`은 Git에 올린다. 기록이 쌓이는 폴더(`evals/index-runs`, `evals/search-runs`, `evals/faithful`)에 새 파일이 생긴 것은 `meta`의 `dirty`로 세지 않는다.
+
+### 12-2. `rag/evidence.py` — 교재 제공
+
+정답의 근거는 조각 번호가 아니라 **근거 단위**로 적는다: `문서ID@판 위치`. 판은 등록부의 지문(11-2의 `sha`) 앞 여섯 자리다.
+
+| 위치 | 예 |
+|---|---|
+| 조항, 조항의 항 | `D2@c2f261 제8조`, `D2@c2f261 제8조 ②` |
+| 표의 행(첫 칸), 표 앞의 설명 | `D8@5b8723 별표2 P-0074`, `P27@99a942 표1 밑창 분리·접착 불량`, `D8@5b8723 별표2 설명` |
+| FAQ의 문답 | `F04@72ff3a Q05` |
+| 문단, 소제목 아래의 문단 | `N19@398c0c ¶2`, `E11@2e3933 사용 기간 ¶1` |
+| 없으면 문서 전체 | `S03@fa3951` |
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `parse` | `parse(text) -> Unit`(`doc, ver, loc`). 모양이 틀리면 `ValueError` |
+| `Library.load()` | 규정집과 문서 창고의 판과 원문. 폴더가 없으면 뺀다 |
+| `Library.span`, `quote` | 근거 단위의 원문 범위(없거나 판이 다르면 `LookupError`), 범위의 글 |
+| `Library.fill` | `"D2 제8조 ②"`에 지금 문서의 판을 채운다 |
+| `piece(hit, library) -> dict` | 찾은 조각 하나를 기록할 모양으로: `rank, id, doc, ver, where, span, score`. **글은 없다.** `span`은 원문의 `[시작, 끝]`이고, 색인의 판과 지금 문서의 판이 다르면 `None` |
+| `marks(units, pieces, library)` | 순위마다 그 조각이 담은 근거 단위의 목록. 근거가 두 조각에 나뉘어 있으면 다 모인 순위에 적는다. 판이 달라 판정할 수 없으면 `None` |
+
+### 12-3. `evalset.py`: 평가셋의 판
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `path_of(version) -> Path` | `"v1"`은 `EVALSET_PATH`, `"v2"`는 `EVALSET_V2_PATH`. 모르는 판이면 `ValueError` |
+| `load_version(version) -> list` | 그 판의 문항. 모양이 틀리면 4-1과 같이 줄 번호와 함께 `ValueError`. `load_cases()`는 여전히 1판이다 |
+| `version_of(meta) -> str` | 실행 기록의 `evalset_version`. 칸이 없는 옛 기록은 `"v1"` |
+| `load_search(path=None) -> list` | 검색 평가셋의 질문: `id`(`s001`), `text`, `docs`, `wording`(`"원문"`이나 `"바꿔 씀"`), `made_by`, `holdout` |
+| `uv run evalset.py --evalset v2` | 유형과 문서 근거의 상태마다 문항의 수, 확인용, 지문 |
+
+유형(`Kind`)에 `"문서"`를 더한다. 2판의 문항은 `expected`에 `docs`가 더 있다. 1판의 `Expected`에는 칸을 더하지 않는다.
+
+| `docs`의 칸 | 뜻 |
+|---|---|
+| `status` | `"근거 있음"`, `"근거 없음"`(찾아도 허용된 문서에 답이 없다), `"검색 불필요"`(찾을 것이 없다) |
+| `required` | 근거 단위의 묶음. **묶음은 모두 필요하고, 묶음 안에서는 하나면 된다.** `"근거 있음"`일 때만, 그때는 꼭 적는다 |
+| `forbidden` | 고객에게 보이면 안 되는 근거 |
+
+- 근거 단위의 모양이 틀렸거나, `status`와 `required`가 어긋나거나, `sources`에 적힌 근거 단위와 `required`에 적힌 것이 다르면 오류다.
+- 2판에는 1판의 25문항이 질문도 채점 조건도 그대로 들어 있다.
+
+### 12-4. `rag/metrics.py`
+
+모델도 문서도 읽지 않는다. 숫자만 센다.
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `rank_metrics` | `rank_metrics(required: list[list[str]], hits: list[list[str]], k: int) -> dict`. `hits`는 순위마다 그 조각이 담은 근거. `{"hit", "recall", "all", "mrr"}` |
+| `average` | `average(rows) -> dict`. 위의 넷의 평균과 `count`(분모). `None`은 분모에서 뺀다. 남는 것이 없으면 네 값은 0이 아니라 `None` |
+| `verdict` | `verdict(claims: list[str] \| None) -> str`. 주장마다의 판정(`"뒷받침됨"`, `"아님"`, `"모름"`)을 답의 판정 `"충족"`, `"미충족"`, `"모름"`, `"해당 없음"`, `"미채점"`으로. 모르는 말이면 `ValueError` |
+| `faithfulness` | `faithfulness(verdicts) -> dict`. 답의 판정 다섯마다의 수, `judged`(충족 + 미충족 + 모름), `score`(충족 ÷ `judged`. `judged`가 0이면 `None`) |
+
+- `hit`은 앞의 `k`개에 필수 근거가 하나라도 있으면 1, `all`은 모든 묶음이 있으면 1, `recall`은 찾은 묶음 ÷ 모든 묶음이다. 같은 묶음의 근거를 여러 번 찾아도 한 번이다.
+- `mrr`은 1 ÷ (필수 근거가 처음 나온 순위)다. `k`에서 끊지 않고 받은 `hits` 전체에서 본다. 없으면 0이다.
+- 필수 근거가 없는 문항은 셀 수 없다. `ValueError`다. 부르는 쪽이 `None`으로 두고 평균에서 뺀다.
+- `verdict`: `None`은 미채점, 빈 목록은 해당 없음, `"아님"`이 하나라도 있으면 미충족, 그 밖에 `"모름"`이 있으면 모름, 모두 뒷받침되면 충족.
+
+### 12-5. 단계별 기록: `retrieval`과 `rag/cite.py`
+
+11-7의 칸은 그대로 두고 더한다. `hits`는 여전히 **넣은** 조각이다.
+
+| 칸 | 뜻 |
+|---|---|
+| `method`, `skipped` | `"vector"`, 찾지 않고 답했으면 참 |
+| `candidates` | 1단계 후보 `RAG_CANDIDATES`개(적어도 `RAG_TOP_K`개). 한 칸은 12-2의 `piece()` |
+| `context` | 실제로 넣은 조각. 넣은 차례대로 `id, doc, ver, where, span` |
+| `dropped` | 넣으려다 상한 때문에 뺀 조각. 아직은 언제나 빈 목록이다 |
+| `citations` | 답의 글에서 찾은 인용: `doc, where, in_context` |
+
+- 후보를 더 찾아도 모델에게 가는 것은 `RAG_TOP_K`개뿐이다. 조각의 글은 어느 칸에도 남기지 않는다.
+- 찾지 못하고 실패하면 11-7의 칸에 위의 칸이 빈 목록으로 더해진다. `hits`는 없다.
+- `settings()`의 `retrieval`에 `candidates`를 더한다.
+- `rag.cite.citations(text, docs, context) -> list[dict]`. `docs`는 문서 ID → `title, status`. 답에서 `(문서 제목 제8조, 제11조)`나 `문서 제목 [별표 2]`를 찾는다. 항은 떼고 조항까지만 본다. 제목이 같은 문서가 둘이면 `status`가 `시행 중`으로 시작하는 쪽이다. 나온 차례대로, 같은 것은 한 번. `in_context`는 그 조항의 조각을 넣었는가다. **주장이 맞는지는 보지 않는다.**
+
+### 12-6. 검색만 재기: `rag/search_run.py`
+
+`run_search(name, search, *, out_dir=None) -> Path`와 `uv run python -m rag.search_run rag-v1`. 생성 모델을 부르지 않는다. 검색 평가셋의 질문마다 한 번씩 찾아 `SEARCH_RUNS_DIR/<실행 ID>.jsonl`에 적는다.
+
+| 줄 | 칸 |
+|---|---|
+| `meta` | `run_id, target, searchset`(파일 이름)`, searchset_hash, cases, repeats`(1)`, settings`(`{"retrieval": …}`. 11-7과 같다)`, started, commit, dirty` |
+| `answer` | `case, attempt`(1)`, status`(`"ok"`나 `"error"`)`, retrieval`: `query, error, seconds, embed_tokens, embed_cost_usd`와 `method, skipped, candidates, context`(빈 목록)`, dropped, citations` |
+| `end` | `finished` |
+
+한 질문에서 `EmbedError`가 나면 `status: "error"`로 적고 다음 질문으로 간다.
+
+### 12-7. 기록으로 세기: `rag/report.py`와 `rag/faithful.py`
+
+`report(path, *, holdout=False, k=None) -> str`과 `uv run python -m rag.report 기록 [--holdout] [--k 5]`. **저장된 기록만으로** 센다. 모델도 임베딩도 부르지 않는다. 답 실행 기록(2판)과 검색 실행 기록을 모두 읽는다. 1판으로 잰 기록이면 `ValueError`다. `k`를 적지 않으면 그 실행이 넣은 수다.
+
+| 무엇 | 약속 |
+|---|---|
+| 지표의 표 | 머리글은 `\| 범위 \| 문항 \| 답 \| hit@3 \| recall@3 \| 모두@3 \| MRR \|`로 시작한다. 첫 줄은 `근거 있음`, 둘째 줄은 `그 가운데 색인에 문서가 있음`(묶음마다 색인에 있는 문서가 하나는 있는 문항). 숫자는 소수 둘째 자리까지. 답 실행 기록이면 끝에 `넣은 것에 모두`(`context`에 필수 근거가 다 있는 답 / 잰 답)를 더한다 |
+| 분모 | `문항`과 `답`은 정말 잰 것의 수다. `retrieval`의 기록이 없는 답과 판이 달라 판정할 수 없는 답은 빼고, 몇 개를 뺐는지 `기록 없음`, `판이 다름`으로 적는다. 검색에 실패한 답은 **0으로 센다** |
+| 순위로 세지 않는 것 | `근거 없음` 문항에서 보류한 답, `검색 불필요`인데 검색한 답, 금지 문서가 나온 답, 넣은 조각에 없는 인용 |
+| 근거 충실도 | `근거 충실도: 1/3 (모름 1 · 해당 없음 1 · 미채점 1)`의 모양. 판정한 답이 없으면 `미측정`. `근거 있음` 문항의 끝까지 받은 답만 본다 |
+| **기본은 개발용만** | 확인용 문항은 세지도 보이지도 않는다. `holdout=True`면 확인용만 세고 **집계만** 보인다. 어느 쪽에도 확인용 문항의 id, 질문, 답, 근거가 없다 |
+
+`uv run python -m rag.faithful 기록 --by 이름 [--only p05,r07] [--attempt 1] [--holdout]`은 `근거 있음` 문항의 답마다 넣은 조각의 원문과 답을 보여 주고 두 줄을 받는다. 첫 줄은 주장마다 `o`(뒷받침됨), `x`(아님), `?`(모름)를 붙여 쓴 것, 주장이 없으면 `-`, 그만두려면 `q`. 둘째 줄은 까닭이다. `--holdout`이면 까닭을 묻지 않고 빈칸으로 둔다. 코드의 채점과 기대 답은 보여 주지 않는다.
+
+`FAITHFUL_DIR/<실행 ID>.jsonl`의 한 줄: `case, attempt, claims`(주장별 판정의 목록)`, by, reason, time`. 같은 답이 두 번 나오면 나중 것을 쓴다. 실행 기록은 고치지 않는다.
+
+### 12-8. 판이 섞이지 않게
+
+| 무엇 | 약속 |
+|---|---|
+| `runner.py --evalset v2` | 그 판의 문항을 묻는다. 기본은 `v1`이다. `run_eval(…, evalset="v1")`. `meta`에 `evalset_version`을 더하고, `evalset`과 `evalset_hash`는 그 판의 파일이다. 첫 줄에 판의 이름을 보여 준다 |
+| `score.py` | 실행이 쓴 판으로 채점한다. 판이 다른 실행을 함께 주면 까닭을 말하고 멈춘다. `--evalset v1`을 주면 그 판의 기대 답으로 채점하고, 두 실행에 함께 있는 문항만 견준다 |
+| `review.py` | 실행이 쓴 판의 문항을 보여 준다 |
+| `handoff.py` | 표의 실행마다 그 실행의 판으로 다시 센다. 2판의 실행이 문서의 표에 있으면 `평가셋 2판 지문: \`…\``도 견준다. 2판의 실행은 **2판의 모든 문항**을 재야 하고, 빠진 답이나 채점하지 못한 답이 있으면 그 실행 ID와 함께 문제로 센다. 1판만 적힌 문서는 전처럼 통과한다 |
+| `leaks.py` | 두 판과 검색 평가셋의 질문을 모두 보고, `rag/*.py`도 살핀다 |
+
+### 12-9. 고치지 않는 자료
+
+`evals/harumarket-v2.jsonl`과 `evals/search-v1.jsonl`은 이 장부터 지문으로 견준다. 내가 더하는 질문은 다른 파일에 둔다. 근거 단위는 문서 창고의 판까지 가리키므로 `data/warehouse/`도 커밋한다.
+
+---
+
 ## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서, 캐시의 칸은 8-2에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
@@ -1367,7 +1502,7 @@ v6가 규정집을 통째로 넣던 자리에, 질문과 가까운 조각을 찾
 | `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다. **확정** |
 | `citations: list[str]` | 7 | 답에 붙은 쪽 출처. **확정** |
 | `cache_write_tokens`, `cache_read_tokens` | 8 | 캐시에 쓴 토큰과 캐시에서 읽은 토큰. 둘 다 `input_tokens`에 이미 들어 있다. **확정** |
-| `retrieval: dict \| None` | RAG 1 | 찾은 조각의 순위와 점수, 질문을 임베딩한 값(11-7). **확정** |
+| `retrieval: dict \| None` | RAG 1, 2 | 찾은 조각의 순위와 점수, 질문을 임베딩한 값(11-7). 1단계 후보, 넣은 조각의 원문 위치, 뺀 조각, 인용(12-5). **확정** |
 
 **도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과. 실패면 `null`). `result`에는 결과에 있는 `order_id, status, refundable, how, amount, confirmed, refund_id, already`를, `list_orders`면 `orders`(찾은 주문번호의 목록)와 `more`를 남긴다. 상품 이름처럼 남이 쓴 글은 남기지 않는다. 실행하지 않은 요청(`repeated`, `skipped`)도 한 칸이다. **확정**
 
@@ -1375,13 +1510,13 @@ v6가 규정집을 통째로 넣던 자리에, 질문과 가까운 조각을 찾
 
 ## 다음 과정이 더할 자리
 
-RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 1장까지 확정되었다(11-1~11-8).
+RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 2장까지 확정되었다(11-1~12-9).
 
 | 자리 | RAG가 더하는 것 | 에이전트가 더하는 것 | 이 과정에서 지킬 것 |
 |---|---|---|---|
 | 평가 대상(`TARGETS`) | `rag-v1`~ | `agent-v1`~ | 실행기가 도우미의 이름을 보고 갈라지지 않는다 |
 | `Answer` | `retrieval`(찾은 조각과 점수, 임베딩의 값), `blocks`(인용) | `task_id`, `stop`(멈춘 이유) | 실행기는 모르는 칸도 그대로 적는다. 새 칸에는 기본값이 있다 |
-| `settings()`와 `meta` | 색인의 이름과 판, 평가셋의 판(`evalset_version`) | 도구 정의의 지문, 작업의 상한 | 결과를 바꾸는 것은 모두 `settings()`에 있다 |
+| `settings()`와 `meta` | 색인의 이름과 판, 평가셋의 판(`evalset_version`, 12-8에서 확정) | 도구 정의의 지문, 작업의 상한 | 결과를 바꾸는 것은 모두 `settings()`에 있다 |
 | `Session` | 문서를 볼 권한도 세션에서 정한다 | 그대로 쓴다 | 권한의 근거는 `Session` 하나다 |
 | 도구 | 검색 도구 `search_docs` | 도구 등록부(정의·위험 등급·실행 함수) | 정의(`TOOLS`), 쓰기 목록(`WRITES`), 실행(`run_tool`)이 나뉘어 있다 |
 | 승인(`Pending`, `Approve`) | | 중단했다가 다시 묻기 | `approve`는 매개변수로 들어온다. 도구가 화면을 부르지 않는다 |
@@ -1406,3 +1541,6 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | 1-3 `CallResult.input_tokens`는 API가 준 `usage.input_tokens`다 | 8장 | API는 캐시에 쓰거나 읽은 토큰을 거기서 뺀다. 그대로 두면 캐시를 켠 날 입력이 줄어든 것처럼 보인다 | 이름은 그대로, 뜻은 "입력 전체". 캐시를 쓰지 않은 호출에서는 같은 값이다 |
 | 3-6 상담 요청의 `system`은 `conversation.system` 글 그대로다 | 8장 | 캐시 지점은 블록에만 붙일 수 있다 | 블록을 이어 붙이면 같은 글이다. 앞 장의 인수 테스트는 이어 붙여 견준다 |
 | 1-4 호출 기록의 `system`은 보낸 원문이다 | 8장 | 줄마다 규정집 3만 글자가 붙는다 | 2,000자까지는 그대로다. 넘으면 길이와 지문만 남긴다. 원문은 Git에 있다 |
+| 11-7 `retrieval`의 칸 | RAG 2장 | 넣은 것만 적으면 순위가 11위인지 아예 없는지 알 수 없고, 저장된 기록으로 지표를 다시 셀 수 없다 | `hits`는 그대로 "넣은 조각"이다. 1단계 후보는 `candidates`에 따로 둔다(12-5) |
+| 4-7 `score.py`, 10-3 `handoff.py`는 `EVALSET_PATH` 하나로 채점한다 | RAG 2장 | 문항이 다른 두 판의 점수를 한 표에 놓게 된다 | 판을 적지 않은 옛 기록은 1판이다. 1판의 기록과 인계 문서는 전과 똑같이 세어진다(12-8) |
+| 4-8 `leaks.py`는 저장소 맨 위의 `*.py`만 본다 | RAG 2장 | 프롬프트가 `rag/prompt.py`로 옮겨 갔다 | 맨 위의 파일은 그대로 보고 `rag/*.py`를 더한다 |

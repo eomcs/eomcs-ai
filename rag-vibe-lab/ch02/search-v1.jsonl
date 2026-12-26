@@ -1,0 +1,80 @@
+{"id": "s001", "text": "탈퇴한 뒤 같은 휴대폰 번호로 다시 가입하려면 며칠이 지나야 하나요?", "docs": {"status": "근거 있음", "required": [["D1@e4452c 제5조 ④", "D6@0bfe5f 제3조 ③"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s002", "text": "어제 탈퇴했는데 후회돼요. 바로 재가입돼요?", "docs": {"status": "근거 있음", "required": [["D1@e4452c 제5조 ④", "D6@0bfe5f 제3조 ③"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s003", "text": "문의를 남기면 며칠 안에 답하나요?", "docs": {"status": "근거 있음", "required": [["D1@e4452c 제13조 ②"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s004", "text": "글 남긴 지 이틀인데 왜 연락이 없죠? 원래 이렇게 오래 걸려요?", "docs": {"status": "근거 있음", "required": [["D1@e4452c 제13조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s005", "text": "결제가 끝난 주문은 며칠 안에 출고하나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제2조 ①"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s006", "text": "오늘 돈 냈는데 물건은 언제 떠나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제2조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s007", "text": "주문 금액이 얼마 이상이면 무료배송인가요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제3조 ②"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s008", "text": "얼마어치 담아야 택배비 안 내요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제3조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s009", "text": "배송지는 언제까지 바꿀 수 있나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제4조"]]}, "wording": "원문", "made_by": "교재(합성)", "holdout": true}
+{"id": "s010", "text": "이사 간 걸 깜빡하고 옛날 집으로 시켰어요. 고칠 수 있어요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제4조"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)", "holdout": true}
+{"id": "s011", "text": "보관 기간이 지나도록 찾아가지 않으면 상품은 어떻게 되나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제6조 ④"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s012", "text": "출장 때문에 보관함에 있는 걸 못 꺼냈어요. 제 돈은 다 돌려받나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제6조 ④"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s013", "text": "단순 변심 반품은 받은 날부터 며칠째까지 신청하나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제8조 ②"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s014", "text": "막상 받아 보니 별로예요. 언제까지 돌려보낼 수 있어요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제8조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s015", "text": "상품 불량이면 며칠째까지 반품을 신청할 수 있나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제8조 ③"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s016", "text": "3주 전에 온 후라이팬 손잡이가 처음부터 덜렁거렸어요. 이제 늦었나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제8조 ③"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s017", "text": "포장을 뜯은 화장품도 단순 변심으로 반품할 수 있나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제9조"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s018", "text": "립스틱 한 번 발라 봤는데 색이 안 맞아요. 돌려줘도 돼요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제9조"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s019", "text": "단순 변심 반품의 반품 배송비는 얼마인가요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제10조 ①"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s020", "text": "그냥 마음에 안 들어서 돌려보내면 제가 얼마 물어요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제10조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s021", "text": "6만 원어치 사서 공짜로 받았는데 절반만 돌려보내면 돈을 더 떼나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제10조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s022", "text": "교환할 때 다른 상품으로 바꿀 수 있나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제11조 ①"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s023", "text": "니트 대신 같은 값 바지로 바꿔 주실 수 있어요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제11조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s024", "text": "반품을 신청하면 며칠 안에 택배 기사가 회수하러 오나요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제12조 ①"]]}, "wording": "원문", "made_by": "교재(합성)", "holdout": true}
+{"id": "s025", "text": "돌려보낸다고 눌렀는데 가지러는 언제 와요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제12조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)", "holdout": true}
+{"id": "s026", "text": "제주특별자치도의 추가 배송비는 얼마인가요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 별표1 제주특별자치도"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s027", "text": "서귀포 사는데 택배비 얼마 더 내요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 별표1 제주특별자치도"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s028", "text": "배가 하루에 한 번만 들어오는 섬인데 택배비 얼마나 더 붙어요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 별표1 도서 지역 중 배편이 하루 1회 이하인 곳"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s029", "text": "무통장 입금은 언제까지 입금해야 하나요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제2조 ①"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s030", "text": "계좌로 보내기로 해 놓고 깜빡했어요. 언제까지 보내면 돼요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제2조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s031", "text": "신용카드 환불은 며칠이 걸리나요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제4조"]]}, "wording": "원문", "made_by": "교재(합성)", "holdout": true}
+{"id": "s032", "text": "물건은 돌려보냈는데 카드 취소 문자가 안 와요. 얼마나 기다려요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제4조"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)", "holdout": true}
+{"id": "s033", "text": "한 주문에서 적립금은 몇 퍼센트까지 쓸 수 있나요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제6조 ②"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s034", "text": "모아 둔 포인트로 전부 다 결제해도 돼요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제6조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s035", "text": "이벤트로 받은 적립금의 유효기간은 며칠인가요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제7조 ②"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s036", "text": "지난달 행사 때 받은 포인트가 없어졌어요. 원래 그래요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제7조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s037", "text": "하루플러스를 해지하면 그달 회비를 돌려주나요?", "docs": {"status": "근거 있음", "required": [["D4@9fdd9e 제4조 ③"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s038", "text": "플러스 이번 달 중간에 끊으면 남은 만큼 돈 돌려줘요?", "docs": {"status": "근거 있음", "required": [["D4@9fdd9e 제4조 ③"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s039", "text": "광고 문자 좀 그만 받고 싶어요", "docs": {"status": "근거 있음", "required": [["D6@0bfe5f 제5조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s040", "text": "그릇이 금 간 채로 왔는데 언제까지 말하면 되고 택배비는 누가 내요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제8조 ③"], ["D2@c2f261 제10조 ③"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s041", "text": "무료배송 회원인데 제주 사는 언니한테 보내면 돈을 더 내나요? 얼마요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제3조 ③", "D4@9fdd9e 제2조"], ["D2@c2f261 별표1 제주특별자치도"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s042", "text": "경기 고양시 체육공원점 보관함의 운영 시간은 언제인가요?", "docs": {"status": "근거 있음", "required": [["D8@5b8723 별표2 P-0493"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s043", "text": "고양시 체육공원점 픽업함 밤늦게 가도 열려 있어요?", "docs": {"status": "근거 있음", "required": [["D8@5b8723 별표2 P-0493"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s044", "text": "서울 영등포구 대학가점 보관함은 대형인가요, 소형인가요?", "docs": {"status": "근거 있음", "required": [["D8@5b8723 별표2 P-0132"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s045", "text": "영등포구 대학가점에 있는 픽업함 큰 거예요?", "docs": {"status": "근거 있음", "required": [["D8@5b8723 별표2 P-0132"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s046", "text": "서울 강서구 문화센터점 보관함의 운영 시간은 언제인가요?", "docs": {"status": "근거 있음", "required": [["D8@5b8723 별표2 P-0017"]]}, "wording": "원문", "made_by": "교재(합성)", "holdout": true}
+{"id": "s047", "text": "강서구 문화센터점 픽업함 새벽 6시에 들러도 꺼낼 수 있어요?", "docs": {"status": "근거 있음", "required": [["D8@5b8723 별표2 P-0017"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)", "holdout": true}
+{"id": "s048", "text": "비밀번호를 잊어버렸을 때 새 비밀번호는 어떻게 만드나요?", "docs": {"status": "근거 있음", "required": [["F04@72ff3a Q05"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s049", "text": "비번이 기억 안 나서 못 들어가겠어요", "docs": {"status": "근거 있음", "required": [["F04@72ff3a Q05"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s050", "text": "아이디를 바꿀 수 있나요?", "docs": {"status": "근거 있음", "required": [["F04@72ff3a Q06"]]}, "wording": "원문", "made_by": "교재(합성)", "holdout": true}
+{"id": "s051", "text": "가입할 때 쓴 이름이 유치해서 로그인 이름을 새로 하고 싶어요", "docs": {"status": "근거 있음", "required": [["F04@72ff3a Q06"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)", "holdout": true}
+{"id": "s052", "text": "하루픽업 인증번호를 지웠는데 다시 볼 수 있나요?", "docs": {"status": "근거 있음", "required": [["F08@ed0dcb Q07"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s053", "text": "보관함 앞인데 번호 온 문자를 지웠어요. 어떡해요?", "docs": {"status": "근거 있음", "required": [["F08@ed0dcb Q07"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s054", "text": "폭설로 강원 지역의 배송이 며칠 늦어지나요?", "docs": {"status": "근거 있음", "required": [["N07@00ac96 ¶1"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s055", "text": "속초인데 눈 때문에 택배 많이 밀려요?", "docs": {"status": "근거 있음", "required": [["N07@00ac96 ¶1"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s056", "text": "12월 1일부터 선물 포장 요금은 얼마인가요?", "docs": {"status": "근거 있음", "required": [["N19@398c0c ¶2"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s057", "text": "예쁘게 싸서 보내 주시는 건 돈 더 받아요?", "docs": {"status": "근거 있음", "required": [["N19@398c0c ¶2"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s058", "text": "하루마켓 앱은 안드로이드 몇 버전부터 쓸 수 있나요?", "docs": {"status": "근거 있음", "required": [["N24@bb7743 ¶2"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s059", "text": "오래된 갤럭시라 그런가 앱이 안 깔려요", "docs": {"status": "근거 있음", "required": [["N24@bb7743 ¶2"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s060", "text": "연말연시에 출고하지 않는 날은 언제인가요?", "docs": {"status": "근거 있음", "required": [["N34@4ec4b8 ¶1"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s061", "text": "12월 30일에 시키면 바로 보내 주나요?", "docs": {"status": "근거 있음", "required": [["N34@4ec4b8 ¶1"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s062", "text": "울 니트 HM-KN-3302는 몇 도로 다림질하나요?", "docs": {"status": "근거 있음", "required": [["P12@fd54f6 표1 다림질"]]}, "wording": "원문", "made_by": "교재(합성)", "holdout": true}
+{"id": "s063", "text": "울 니트 HM-KN-3302 구겨졌는데 스팀 줘도 돼요?", "docs": {"status": "근거 있음", "required": [["P12@fd54f6 표1 다림질"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)", "holdout": true}
+{"id": "s064", "text": "울 니트 HM-KN-3302 세탁소에 맡겨도 되나요?", "docs": {"status": "근거 있음", "required": [["P12@fd54f6 표1 드라이클리닝"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s065", "text": "러닝화 봉제선 터짐의 보증 기간은 몇 개월인가요?", "docs": {"status": "근거 있음", "required": [["P27@99a942 표1 봉제선 터짐"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s066", "text": "달리기 신발 옆구리 실밥이 다 풀렸어요. 공짜로 고쳐 줘요?", "docs": {"status": "근거 있음", "required": [["P27@99a942 표1 봉제선 터짐"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s067", "text": "등산화 방수 막 손상은 어떻게 처리하나요?", "docs": {"status": "근거 있음", "required": [["P29@9ba350 표1 방수 막 손상"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s068", "text": "산에 신고 갔더니 등산화 안으로 물이 새요. 새걸로 바꿔 줘요?", "docs": {"status": "근거 있음", "required": [["P29@9ba350 표1 방수 막 손상"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s069", "text": "블랙프라이데이 쿠폰을 다른 쿠폰과 함께 쓸 수 있나요?", "docs": {"status": "근거 있음", "required": [["E11@2e3933 유의 사항 ¶1"]]}, "wording": "원문", "made_by": "교재(합성)", "holdout": true}
+{"id": "s070", "text": "블프 때 준 할인권이랑 다른 할인권 같이 되나요?", "docs": {"status": "근거 있음", "required": [["E11@2e3933 유의 사항 ¶1"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)", "holdout": true}
+{"id": "s071", "text": "블랙프라이데이 15% 할인 쿠폰은 최대 얼마까지 할인되나요?", "docs": {"status": "근거 있음", "required": [["E11@2e3933 할인 금액 ¶1"]]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s072", "text": "블프 할인권은 비싼 거 사면 깎아 주는 것도 끝없이 커져요?", "docs": {"status": "근거 있음", "required": [["E11@2e3933 할인 금액 ¶1"]]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s073", "text": "본사에 직접 찾아가면 주차할 수 있어요?", "docs": {"status": "근거 없음"}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s074", "text": "중고로 쓰던 물건도 올려서 팔 수 있어요?", "docs": {"status": "근거 없음", "forbidden": ["S02@ad2206"]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s075", "text": "하루마켓 대표님 이름이 뭐예요?", "docs": {"status": "근거 없음"}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s076", "text": "택배 기사님 성함이 어떻게 되세요?", "docs": {"status": "근거 없음"}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s077", "text": "판매자는 회수한 상품을 며칠 안에 검수해야 하나요?", "docs": {"status": "근거 없음", "forbidden": ["D7@c535c9 제3조", "S04@043f1e"]}, "wording": "원문", "made_by": "교재(합성)"}
+{"id": "s078", "text": "제가 여기 입점했는데 늦게 보내면 벌점 몇 점이에요?", "docs": {"status": "근거 없음", "forbidden": ["D7@c535c9 제2조", "S09@75bb65"]}, "wording": "바꿔 씀", "made_by": "교재(합성)"}
+{"id": "s079", "text": "페널티 점수가 몇 점이면 판매가 정지되나요?", "docs": {"status": "근거 없음", "forbidden": ["D7@c535c9 제5조", "S09@75bb65"]}, "wording": "원문", "made_by": "교재(합성)", "holdout": true}
+{"id": "s080", "text": "상담원으로 일하고 싶은데 월급이 얼마예요?", "docs": {"status": "근거 없음"}, "wording": "바꿔 씀", "made_by": "교재(합성)", "holdout": true}
