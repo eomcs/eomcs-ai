@@ -19,9 +19,8 @@ import config
 tmp = Path(os.environ["LAB_ACCEPTANCE_TMP"])
 config.LOG_PATH, config.EVAL_LOG_PATH = tmp / "calls.jsonl", tmp / "eval-calls.jsonl"
 config.RUNS_DIR, config.REVIEWS_DIR, config.FAKE_RUNS_DIR = tmp / "runs", tmp / "reviews", tmp / "fake-runs"
-for argv in {commands!r}:
-    sys.argv = argv
-    runpy.run_path(argv[0], run_name="__main__")
+sys.argv = {argv!r}
+runpy.run_path(sys.argv[0], run_name="__main__")
 """
 
 
@@ -31,9 +30,9 @@ def request_for(db, text="언제 와요?", attachments=()):
 
 
 def test_fake_runs_touch_no_server(run_python, api, openai_api, tmp_path):
-    commands = [["runner.py", name, "--fake", "--only", "o01,p05,b04", "--repeats", "1"] for name in NAMES]
-    done = run_python(START.format(commands=commands))
-    assert done.returncode == 0, done.stdout + done.stderr
+    for name in NAMES:  # 하나씩 띄운다. 실행기는 SystemExit(0)으로 끝나도 된다
+        done = run_python(START.format(argv=["runner.py", name, "--fake", "--only", "o01,p05,b04", "--repeats", "1"]))
+        assert done.returncode == 0, done.stdout + done.stderr
     assert api.requests == [] and openai_api.requests == []
     records = [[json.loads(line) for line in p.read_text(encoding="utf-8").splitlines()] for p in (tmp_path / "fake-runs").glob("*.jsonl")]
     assert sorted(r[0]["target"] for r in records) == sorted(NAMES)
@@ -41,7 +40,7 @@ def test_fake_runs_touch_no_server(run_python, api, openai_api, tmp_path):
         assert meta["target"] == "portable-" + meta["settings"]["provider"] and meta["sdk_openai"] and meta["sdk"]
         assert [a["status"] for a in answers] == ["ok"] * 3 and [a["first_text"] for a in answers] == [None] * 3
         assert [t["name"] for a in answers for t in a["tool_calls"]] == ["get_order"]
-    score = run_python(START.format(commands=[["score.py", *map(str, (tmp_path / "fake-runs").glob("*.jsonl"))]]))
+    score = run_python(START.format(argv=["score.py", *map(str, (tmp_path / "fake-runs").glob("*.jsonl"))]))
     assert score.returncode == 0, score.stdout + score.stderr
 
 
