@@ -117,6 +117,7 @@ class FakeAPI:
                 empty, text = {"type": "text", "text": ""}, block["text"]
                 parts = pieces if pieces is not None else [text[i:i + 3] for i in range(0, len(text), 3)]
                 deltas = [{"type": "text_delta", "text": part} for part in parts]
+                deltas += [{"type": "citations_delta", "citation": c} for c in block.get("citations") or []]
             elif block["type"] == "thinking":
                 empty = {"type": "thinking", "thinking": "", "signature": ""}
                 deltas = [{"type": "thinking_delta", "thinking": block["thinking"]},

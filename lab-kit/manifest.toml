@@ -25,6 +25,11 @@ file = "ch05/test_ch05_one_round.py"
 until = "ch06"
 why = "v3는 도구를 한 번만 쓰고 끝냈다. v4는 상한 안에서 되풀이한다"
 
+[[retired]]
+file = "ch04/test_ch04_unread.py"
+until = "ch07"
+why = "v4까지는 첨부를 읽지 못해 볼 수 없다고 알렸다. v5는 사진과 PDF를 실제로 보낸다"
+
 # 고치면 안 되는 파일의 지문. since 장부터 대조한다. 값은 `uv run lab.py sha 파일…`로 만든다(줄바꿈 차이는 무시한다).
 
 [[fingerprint]]
@@ -101,3 +106,38 @@ sha256 = "e2e148598495e917aa2ef0cb5b34a7e867e8635f8cc8242871cb3c82d01b6559"
 since = "ch02"
 file = "data/inquiries.jsonl"
 sha256 = "669884342b9ddcfe77090ebf7fbea2845ce674718594e0943c5f41f7754db738"
+
+[[fingerprint]]
+since = "ch07"
+file = "data/docs/warranty-locked.pdf"
+sha256 = "b2a13f5832972a0437c02820a6a59d802982d76c2b4adcfe2df142a27ca260c4"
+
+[[fingerprint]]
+since = "ch07"
+file = "data/docs/warranty-runningshoe.pdf"
+sha256 = "99a942294ca0d08de16736eca39d4d4afcdf9c41118294204ba818f5996f5715"
+
+[[fingerprint]]
+since = "ch07"
+file = "data/docs/warranty-scanned.pdf"
+sha256 = "4e26c8a5e80820c1f693b3cc66a8ac0ad7a6b58e40fbdbfc50f89a2e690b7f19"
+
+[[fingerprint]]
+since = "ch07"
+file = "data/images/mug-gps.jpg"
+sha256 = "d7844118682d6fde38d36d07f6d95d1e23c70450e28bcd8414253723ddc3eaca"
+
+[[fingerprint]]
+since = "ch07"
+file = "data/images/receipt-cafe-dev.jpg"
+sha256 = "f54b2202c9df196b93d73556c7db168bd4b122f8b0db4122addc1b5179cf5ba8"
+
+[[fingerprint]]
+since = "ch07"
+file = "data/images/receipt-note.png"
+sha256 = "aad154a34166df3b8d2ce327d3ad1d618e4d3906cf6649f162880ec8db172354"
+
+[[fingerprint]]
+since = "ch07"
+file = "data/images/receipt-smudged-dev.jpg"
+sha256 = "504fd8f7068da71859fe572e338dac8a2b1cd653fdc78eba933576018cb3b563"

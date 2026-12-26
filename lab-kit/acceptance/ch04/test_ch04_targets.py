@@ -50,15 +50,6 @@ def test_history_comes_first_and_answers_do_not_mix(api, ask):
     assert first["system"] == second["system"] == assistant.SYSTEM
 
 
-def test_unread_attachment_is_told_without_its_name(api, ask, tmp_path):
-    """이름이 mug-broken.jpg인 것을 알려 주면 사진을 보지 않고도 '깨진 머그컵'이라고 답할 수 있다."""
-    answer = ask("컵이 이상하게 왔어요.", attachments=[tmp_path / "mug-broken.jpg"])
-    [request] = api.requests
-    assert "mug-broken" not in json.dumps(request, ensure_ascii=False) and answer.attachments_read == []
-    assert spoken(request)[-1]["content"] == "컵이 이상하게 왔어요."  # 고객의 글은 그대로다
-    assert request["system"].startswith(assistant.SYSTEM) and len(request["system"]) > len(assistant.SYSTEM)
-
-
 # ── 실패도 결과다 ───────────────────────────────────────────────
 @pytest.mark.parametrize("pieces, stop_reason, status", [
     (["환불이 ", "가능"], "max_tokens", "truncated"), (["그건"], "refusal", "refused"), ([], "end_turn", "empty"),

@@ -848,16 +848,122 @@ class Target(Protocol):
 
 평가셋은 `o06`을 더해 21문항이 된다. 질문 쪽은 교재가 정하고 인수 테스트가 원본과 대조한다.
 
-## 7장. 이미지와 문서 — 초안
+## 7장. 이미지와 문서 — 확정
 
-| 파일 | 약속 |
+고객이 올린 파일은 바깥에서 온 데이터다. 코드가 검사한 것만 모델에게 보내고, 모델이 읽은 값은 코드가 검사한 것만 쓴다.
+
+### 7-1. `config.py`에 더하는 것
+
+| 이름 | 값 | 뜻 |
+|---|---|---|
+| `MAX_ATTACHMENTS` | 3 | 질문 하나에 올릴 수 있는 파일의 수 |
+| `MAX_UPLOAD_BYTES` | 10,000,000 | 파일 하나의 크기. **읽기 전에** 본다 |
+| `MAX_IMAGE_PIXELS` | 40,000,000 | 사진의 가로×세로. 픽셀을 **풀기 전에** 본다 |
+| `MAX_PDF_PAGES` | 20 | PDF 하나의 쪽수 |
+| `IMAGE_MAX_EDGE`, `IMAGE_MAX_TOKENS` | 2576, 1600 | 보낼 사진의 긴 변(픽셀)과 토큰. 넘으면 비율을 지키며 한도 가까이로 줄인다 |
+| `RECEIPTS_DIR` | `HERE / "evals" / "receipts"` | 영수증 읽기 기록(7-6) |
+| `EVAL_CALLS_PER_ANSWER` | 13 | 6장의 10에 `MAX_ATTACHMENTS`를 더한다. 사진마다 읽기 호출이 한 번 더 있다 |
+
+한도는 쓸 때마다 `config`에서 읽는다. 패키지 `pillow`와 `pypdf`를 더한다.
+
+### 7-2. `attachments.py`
+
+| 이름 | 뜻 |
 |---|---|
-| `config.py` | `MAX_ATTACHMENTS`, `MAX_UPLOAD_BYTES`, `MAX_IMAGE_PIXELS`, `MAX_PDF_PAGES` |
-| `attachments.py` | `load(path) -> Attachment(name, media_type, data, …)`, `AttachmentError`. 형식은 확장자가 아니라 **내용으로** 정하고 위치 정보(EXIF)를 지운다 |
-| `receipts.py` | `Receipt`(읽을 수 없는 값은 `None`), `read(attachment, *, client=None) -> tuple[Receipt \| None, CallResult]`, `check(receipt) -> list[str]`(검산에서 어긋난 것) |
-| `assistant.py` v5 | `stream_reply(…, attachments=())` |
+| `Attachment(name, media_type, data, size=None, pages=None, changes=())` | 고칠 수 없는 데이터 클래스. **검사를 마친 첨부.** `data`는 보낼 바이트, `size`는 보낼 사진의 (가로, 세로), `pages`는 PDF의 쪽수, `changes`는 앱이 바꾼 것(고객에게 알릴 글). `name`은 화면과 기록에만 쓴다 |
+| `Attachment.kind` | `사진`이나 `PDF` |
+| `AttachmentError` | 받을 수 없는 파일. 글은 고객에게 그대로 보여 줄 수 있는 말이다 |
+| `load(path) -> Attachment` | 아래 표. 파일이 없으면 `FileNotFoundError` |
+| `visual_tokens(width, height) -> int` | 사진의 토큰. 28×28 픽셀 조각의 수이고 끝의 모자란 조각도 하나로 센다 |
+| `content(question, attachments=(), first=1) -> str \| list[dict]` | 질문 메시지의 내용. 첨부가 없으면 **글 그대로**다 |
+| `footnotes(blocks) -> list[str]` | 답의 글 블록에 붙은 쪽 출처를 `첨부 2 1쪽: "문서의 글"` 모양의 줄로 바꾼다. 같은 것은 한 번만 |
 
-호출 기록과 저장한 대화에 사진·PDF의 데이터를 남기지 않는다. 환불 금액은 사진이 아니라 주문 데이터로 정한다.
+| `load()`가 보는 것 | 약속 |
+|---|---|
+| 형식 | 확장자가 아니라 **내용의 첫머리로** 정한다. JPEG, PNG, GIF, WebP, PDF만 받는다 |
+| 사진 | 열어서 **픽셀만** 새로 저장한다. 위치·기기 정보(EXIF)가 남지 않는다. 방향 표시는 지우기 전에 픽셀에 반영한다. JPEG는 JPEG로, 나머지는 PNG로 보낸다. 줄이지 않는 PNG의 픽셀은 바뀌지 않는다 |
+| PDF | 원본 그대로 보낸다. 암호가 걸렸거나 쪽수가 넘으면 받지 않는다. 글자 층이 없는 스캔본은 받되 `changes`에 알린다 |
+| 그 밖 | 크기나 픽셀이 한도를 넘거나, 첫머리만 맞고 열리지 않는 파일은 받지 않는다 |
+
+`content()`의 블록은 첨부마다 `첨부 1(사진):` 같은 글 블록과 `image`나 `document` 블록이 차례로 오고, **질문이 맨 뒤**다. 번호는 `first`부터다. `source`는 base64다. `document`에는 `title`(`첨부 2`)과 `"citations": {"enabled": True}`를 언제나 붙인다. 파일 이름은 넣지 않는다.
+
+### 7-3. `receipts.py`
+
+| 이름 | 뜻 |
+|---|---|
+| `Receipt` | Pydantic 모델. 칸은 아래 표. 모르는 칸은 받지 않는다 |
+| `read(attachment, *, client=None) -> tuple[Receipt \| None, CallResult]` | 사진 **한 장**을 읽는 호출 **한 번**. `llm.call()`과 구조화 출력(`output_config.format`)을 쓰고 도구는 보내지 않는다. `purpose`는 `receipt`다. 끝까지 받지 못했거나 양식과 다르면 `None`과 호출 결과를 돌려준다. API 오류는 그대로 올린다 |
+| `check(receipt) -> list[str]` | 코드의 검산. 어긋난 것을 글로 돌려준다 |
+| `note(number, receipt) -> str` | 상담 모델에게 줄 앱 알림. 아래 |
+
+| `Receipt`의 칸 | 뜻 |
+|---|---|
+| `kind` | `하루마켓 거래명세서`, `다른 가게 영수증`, `영수증 아님` |
+| `store`, `order_id`, `date` | 상호, 인쇄된 주문번호, 주문일이나 결제일(`YYYY-MM-DD`) |
+| `lines` | 품목 줄의 목록. 칸은 `name`, `amount` |
+| `item_total`, `shipping_fee`, `total` | **인쇄된** 상품 합계, 배송비, 결제 금액이나 합계(원). 계산해서 채우지 않는다 |
+
+`kind`와 `lines`를 뺀 모든 칸은(`lines` 안의 두 칸도) `None`이 될 수 있다. 사진에 없거나 읽을 수 없으면 `None`이다. 양식의 칸은 모두 필수이고, `null`을 허락한다는 것이 스키마에 있어야 한다.
+
+**검산** — 읽지 못한 칸이 있어 셈할 수 없는 것은 어긋난 것이 아니다.
+
+- 품목 금액의 합이 `item_total`과 같다. 상품 합계와 배송비 칸이 **둘 다** 없는 영수증이면 `total`과 같다.
+- `item_total + shipping_fee`가 `total`과 같다.
+
+**앱 알림** — 정해 둔 말과 검사한 값만 쓴다. 상호와 품목 이름은 사진에 적힌 아무 글이나 될 수 있으므로 **옮기지 않는다.**
+
+| 읽은 것 | 알림 |
+|---|---|
+| `None` | 앱이 읽지 못했다. 짐작해 말하지 않는다 |
+| `영수증 아님`, `다른 가게 영수증` | 그렇다고만 알린다. 번호와 금액을 넣지 않는다 |
+| 거래명세서의 주문번호 | 모양(`20261203-1188`)이 맞을 때만 넣고, 도구로 확인하라고 한다. 아니면 읽을 수 없었다고 한다 |
+| 거래명세서의 결제 금액 | `35,500원`처럼 넣는다. **검산이 어긋나면 넣지 않는다.** 읽지 못했으면 그렇다고 한다 |
+
+### 7-4. 남기지 않기: `llm.py`와 `conversation.py`
+
+- 호출 기록의 `messages`에서 base64 `source`는 `type`, `media_type`, `bytes`(크기), `sha256`만 남긴다. 보내는 요청은 바뀌지 않는다.
+- `Conversation.save()`는 사진과 PDF를 `folder / "media"` 아래에 지문을 이름으로 한 파일로 두고, 대화 파일에는 지문만 남긴다. `load()`는 처음 보낸 그대로 되돌린다. 파일이 없거나 바뀌었으면 열지 않고 예외를 낸다.
+- `turns`는 첨부가 든 질문도 센다. 도구 결과는 세지 않는다.
+- `Conversation.attached: int`는 이 대화에 올린 첨부의 수다.
+
+### 7-5. `assistant.py` v5
+
+`stream_reply(…, attachments=()) -> Iterator[str | Progress | Reply]`. `VERSION`은 `"v5"`다. `attachments`는 `load()`를 지난 `Attachment`의 목록이다.
+
+1. 상담보다 먼저 사진마다 `receipts.read()`를 **한 번** 부르고, 그 전에 `Progress`를 내놓는다. PDF는 읽지 않는다. 대신 쓸 모델로 턴을 다시 해도 다시 읽지 않는다.
+2. 읽을 때마다 `note()`를 앱 알림(`role: "system"`)으로 질문 뒤에 붙인다. 읽기가 실패해도 상담은 계속하고, 알림이 "읽지 못했다"가 된다.
+3. 상담 요청에는 `attachments.content()`로 만든 질문을 보낸다. 번호는 대화 전체에서 이어 매긴다(`attached + 1`부터). 상담 요청에는 구조화 출력을 쓰지 않는다. 인용과 한 요청에 쓸 수 없다.
+4. 첨부가 든 질문은 보낸 그대로 대화에 남는다. 다음 턴에 다시 보낸다.
+
+- 읽기 호출도 `on_call`에 알리고 `Reply.calls`, `failed_calls`, 비용 상한에 넣는다. `rounds`에는 `attempt`와 `round`를 0으로 적는다.
+- `Reply(…, attachments=())`는 상담 모델이 **응답한** 요청에 담긴 첨부의 이름이다. 응답을 받지 못했으면 비어 있다.
+- 첨부가 없으면 6장과 같은 요청을 보낸다.
+- 환불 금액은 사진이 아니라 `calc_refund`로 정한다. 사진만으로 접수하지 않는다. 6-3의 확인은 그대로다.
+
+### 7-6. 화면, 평가, 가짜
+
+| 이름 | 뜻 |
+|---|---|
+| `chat.py`의 `/attach 경로` | 다음 질문에 붙일 파일을 `load()`로 검사하고 `[첨부 1]`과 함께 알린다. 모델을 부르지 않는다. 받을 수 없으면 까닭을 보여 준다. `MAX_ATTACHMENTS`를 넘기지 못한다. 첨부가 대화에 들어갔으면 비우고, 들어가지 못했으면 그대로 둔다 |
+| `chat.py`의 출처 | 답 아래에 `footnotes()`를 `[출처]`와 함께 보여 준다 |
+| 평가 대상 `assistant` | `request.attachments`를 `load()`로 검사해 보낸다. `attachments_read`는 `Reply.attachments`가 있을 때만 문항에 적힌 이름(`images/…`)으로 적는다. 받을 수 없는 파일이면 모델을 부르지 않고 그 글이 답이다. 4-4의 "읽지 못한다"는 끝난다 |
+| `Answer(…, citations=[])` | `footnotes()`의 결과 |
+| `settings()` | 사진을 줄이는 한도, 읽기 지시와 양식의 지문이 바뀌면 달라진다 |
+| 평가셋 | `a04`, `a05`, `a06`을 더해 24문항. 질문 쪽은 교재가 정하고 인수 테스트가 원본과 대조한다 |
+| `fakes.ScriptedAPI` | 구조화 출력을 부탁한 요청에는 양식에 맞는 정해 둔 JSON을 스트리밍이 아닌 응답으로 돌려준다 |
+
+**`uv run read_receipts.py [--fake] [--repeats 1] [사진 이름…]`** — 개발용 사진을 `load()`와 `receipts.read()`로 읽어 기록한다. 채점하지 않는다.
+
+- `data/images/`의 이름이 `-dev`로 끝나는 사진만 받는다. 이름을 적지 않으면 모두다. 다른 사진을 적으면 아무것도 보내지 않고 0이 아닌 종료 코드로 끝난다.
+- 기록은 `config.RECEIPTS_DIR`에, `--fake`면 `config.FAKE_RUNS_DIR`에 남기고 경로를 보여 준다. 실행 ID는 4-6과 같고 이름은 `receipts`다.
+
+| 줄 | 칸 |
+|---|---|
+| 첫 줄 `meta` | `run_id`, `target`(`receipts`), `cases`(보낼 사진의 이름), `repeats`, `started`, `settings`, `commit`, `dirty`, `sdk`. **호출하기 전에** 쓴다 |
+| 사진마다 `answer` | `case`, `attempt`, `status`, `receipt`(양식의 모든 칸. 받지 못했으면 `null`), `problems`(검산. 받지 못했으면 `null`), `cost_usd`(모르면 `null`), `request_id`, `detail`. 받는 대로 쓴다 |
+| 끝 줄 `end` | `finished`. 없으면 도중에 멈춘 실행이다 |
+
+`status`는 `ok`, 끝까지 받지 못한 `truncated`·`refused`·`empty`, 양식과 다른 `invalid`, API 오류 `error`, **보내지 않은** `skipped`다. `evals/receipts/`에 기록이 생긴 것도 4-6의 `dirty`로 치지 않는다.
 
 ## 8장. 비용과 속도 — 초안
 
@@ -892,7 +998,7 @@ class Target(Protocol):
 
 ---
 
-## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서 확정)
+## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
 
@@ -901,11 +1007,12 @@ class Target(Protocol):
 | `tool_calls: list[dict]` | 5 | 도구 기록(아래). **확정** |
 | `rounds: list[dict]`, `limit: str \| None` | 6 | 단계 기록, 닿은 상한의 이름. **확정** |
 | `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다. **확정** |
+| `citations: list[str]` | 7 | 답에 붙은 쪽 출처. **확정** |
 | `cache_write_tokens`, `cache_read_tokens` | 8 | |
 
 **도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과. 실패면 `null`). `result`에는 결과에 있는 `order_id, status, refundable, how, amount, confirmed, refund_id, already`를, `list_orders`면 `orders`(찾은 주문번호의 목록)와 `more`를 남긴다. 상품 이름처럼 남이 쓴 글은 남기지 않는다. 실행하지 않은 요청(`repeated`, `skipped`)도 한 칸이다. **확정**
 
-**단계 기록**(`rounds`의 한 칸, 모델 호출마다): `attempt`(대신 쓸 모델로 턴을 다시 하면 2), `round`(시도마다 1부터), `model, stop_reason, tools`(요청한 도구의 이름), `cost_usd, at`(턴을 시작한 뒤 이 호출이 끝난 때의 초). 끝까지 받은 호출만 적는다. 도구 기록의 `attempt`와 `round`는 그 도구를 요청한 호출이다. **확정**
+**단계 기록**(`rounds`의 한 칸, 모델 호출마다): `attempt`(대신 쓸 모델로 턴을 다시 하면 2. 7장의 사진 읽기는 0), `round`(시도마다 1부터. 사진 읽기는 0), `model, stop_reason, tools`(요청한 도구의 이름), `cost_usd, at`(턴을 시작한 뒤 이 호출이 끝난 때의 초). 끝까지 받은 호출만 적는다. 도구 기록의 `attempt`와 `round`는 그 도구를 요청한 호출이다. **확정**
 
 ## 다음 과정이 더할 자리
 
@@ -930,7 +1037,10 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | `uv run assistant.py`가 보여 주는 글 | 2장 | 실패해도 답해야 한다. `reply_text()`의 자리를 `reply()`가 잇는다 | `Reply.text`. 쓸 수 없는 답의 안내는 1장과 같다 |
 | `assistant.ask()`, `assistant.reply_text()` | 5장 | 도구를 쓰는 도우미는 질문 하나가 아니라 대화와 세션을 받는다 | `stream_reply()`와 `Reply.text` |
 | 평가와 챗봇의 요청에 실리는 메시지 | 5장 | 질문 뒤에 앱 알림(`role: "system"`)이 붙는다 | 3장과 4장 인수 테스트는 고객과 도우미의 메시지만 골라 본다 |
-| `config.EVAL_CALLS_PER_ANSWER` | 5장, 6장 | 도구를 쓰는 턴은 호출이 여럿이다 | 2에서 4로, 다시 10으로 |
+| `config.EVAL_CALLS_PER_ANSWER` | 5장, 6장, 7장 | 도구를 쓰는 턴은 호출이 여럿이고, 사진은 따로 한 번 더 읽는다 | 2에서 4로, 10으로, 다시 13으로 |
 | 5-3 도구 왕복은 한 번(`disable_parallel_tool_use`, 둘째 호출의 `tool_choice` `none`, 둘째 호출의 도구 요청은 `unusable: tool_use`) | 6장 | 목록에서 찾고 계산하려면 왕복이 둘 이상이다 | 루프와 상한(6-4). 끝이 있다는 것은 같다. 마무리 호출이 v3의 둘째 호출과 같은 일을 한다 |
 | `stream_reply()`가 내놓는 것 | 6장 | 도구를 쓰는 동안 화면이 비어 있지 않게 한다 | 글 조각(`str`)과 마지막 `Reply`는 그대로다. 사이에 `Progress`가 섞인다 |
+| 4-4 첨부를 읽지 못하고 시스템 프롬프트에 알린다 | 7장 | 도우미가 사진과 PDF를 읽는다 | 파일 이름은 여전히 보내지 않는다. 보여 준 첨부만 `attachments_read`에 적는다 |
+| 5-2 질문은 글이고, `role`이 `user`인 블록의 목록은 도구 결과다 | 7장 | 첨부가 든 질문도 블록의 목록이다 | `turns`가 세는 것은 여전히 고객의 질문이다. 도구 결과는 `tool_result` 블록으로 가려낸다 |
+| 1-4 호출 기록의 `messages`는 보낸 그대로다 | 7장 | 사진 한 장이 100만 글자다. 고객의 사진이 기록에 흩어진다 | 글은 그대로다. 사진과 PDF는 크기와 지문만 남긴다 |
 | 4-3 `grade()`가 보는 칸 | 6장 | 조회하지 않고 맞힌 답을 가려낸다 | `text`, `status`, `attachments_read`에 `tool_calls`, `rounds`를 더한다 |

@@ -15,7 +15,8 @@ CHANGE, BROKEN = "단순 변심", "불량·오배송"
 def test_settings_are_in_config(run_python):
     done = run_python("import config as c; print(c.MAX_TOOL_ROUNDS, c.TURN_SECONDS, c.TURN_BUDGET_KRW, c.MAX_REPEATS,"
                       " c.EVAL_CALLS_PER_ANSWER)")
-    assert [float(v) for v in done.stdout.split()] == [4, 45, 30, 2, 10], done.stderr
+    *limits, calls = [float(v) for v in done.stdout.split()]
+    assert limits == [4, 45, 30, 2] and calls >= (4 + 1) * 2, done.stderr  # 뒤의 장이 다른 호출을 더할 수 있다
 
 
 # ── 정의: 모델에게 무엇을 정하게 하는가 ──────────────────────────────
