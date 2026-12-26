@@ -1171,7 +1171,7 @@ class Target(Protocol):
 |---|---|
 | `assistant.VERSION` | `"v6"`에 둔다. 다음 과정의 버전은 `rag-`, `agent-`로 시작한다. v6는 기본값으로 돌렸을 때 지금과 같은 요청을 보낸다 |
 | `evals/harumarket.jsonl` | 1판 25문항. 고치지 않는다. 문항을 더하면 새 판과 새 파일이다 |
-| Git 태그 `evalset-v1` | 1판과 인계 문서가 든 커밋. 옮기지 않는다. 인수 테스트는 태그를 보지 않는다 |
+| Git 태그 `evalset-v1` | 1판과 인계 문서가 든 커밋. 옮기지 않는다. 인수 테스트는 태그를 보지 않는다. RAG 1장부터 확인 도구가 본다(11-8) |
 | 인계 문서에 적은 실행 기록 | 고치지도 지우지도 않는다 |
 
 ### 10-2. `triage.py`: 여섯 단계로 읽기
@@ -1219,6 +1219,143 @@ class Target(Protocol):
 
 ---
 
+## RAG 1장. 넘겨받은 저장소와 가장 작은 RAG — 확정
+
+v6가 규정집을 통째로 넣던 자리에, 질문과 가까운 조각을 찾아 넣는 도우미가 `rag-v1`이다. 새 코드는 패키지 `rag/`에 두고, 앞 과정의 모듈에는 이름과 칸을 **더하기만** 한다. v6가 보내는 요청은 바뀌지 않는다.
+
+### 11-1. `config.py`에 더하는 것
+
+| 이름 | 기본값 | 환경 변수 | 뜻 |
+|---|---|---|---|
+| `EMBED_PROVIDER` | 사람이 고른 것 | `LAB_EMBED_PROVIDER` | `file`(교재가 미리 계산한 벡터), `ollama`, `voyage`, `openai` |
+| `EMBED_MODEL` | 경로마다 정한 것 | `LAB_EMBED_MODEL` | 임베딩 모델의 이름 |
+| `EMBED_URLS` | | | 경로 → 주소. `file`은 없다. 부를 때마다 읽는다 |
+| `EMBED_PRICES`, `EMBED_PRICES_CHECKED_ON` | | | 모델 → 100만 토큰당 미국 달러, 공식 가격표에서 확인한 날. 내 컴퓨터에서 도는 모델은 넣지 않는다 |
+| `EMBED_BATCH` | 32 | | 한 요청에 보내는 글의 수 |
+| `EMBED_LOG_PATH` | `logs/embed-calls.jsonl` | | 임베딩 호출 기록. `logs/calls.jsonl`과 섞지 않는다 |
+| `VECTOR_DIR`, `WAREHOUSE_DIR` | `data/vectors`, `data/warehouse` | | 미리 계산한 벡터, 문서 창고 |
+| `INDEX_DIR` | `index` | | 색인. 판마다 폴더 하나 |
+| `INDEX_RUNS_DIR` | `evals/index-runs` | | 색인을 만든 기록 |
+| `RAG_TOP_K` | 3 | `LAB_RAG_TOP_K` | 넣을 조각의 수 |
+
+`index/`와 `data/vectors/`는 Git에 올리지 않는다. `evals/index-runs/`는 올린다. 키의 이름은 `VOYAGE_API_KEY`, `OPENAI_API_KEY`이고 실행 폴더의 `.env`에만 있다.
+
+### 11-2. `rag/registry.py`: 누가 볼 수 있는 문서인가
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `Doc` | `id, title, kind, audience, owner, status, date, path, sha`. `audience`는 `"고객"`, `"판매자"`, `None` 가운데 하나. `sha`는 줄바꿈의 차이를 없앤 파일 내용의 지문(앞 12자리) |
+| `HANDBOOK` | 규정집의 폴더(`Path`) |
+| `build` | `build(roots: list[Path]) -> tuple[list[Doc], list[str]]`. (문서, 알릴 것). 폴더 아래의 `.md`, `.html`, `.pdf`를 읽는다. `_`로 시작하는 파일과 폴더는 건너뛴다 |
+| `customer_docs` | `customer_docs(docs) -> list[Doc]`. 대상이 `"고객"`인 문서만 |
+| `uv run python -m rag.registry` | 종류와 대상마다 문서의 수, 알릴 것 |
+
+| 형식 | 머리말이 있는 곳 |
+|---|---|
+| `.md` | 맨 앞의 `---` 두 줄 사이. `이름: 값` 한 줄씩 |
+| `.html` | `<head>` 안의 `<meta name="doc:이름" content="값">`. `<body>`의 것은 보지 않는다 |
+| `.pdf` | 옆의 파일 `이름.pdf.meta` |
+
+- 대상은 **머리말에서만** 온다. 본문, 파일 이름, 모델의 판단으로 정하지 않는다.
+- 대상이 없거나, 모르는 값이거나, 서로 다른 값이 둘이면 `None`이다. 고객 검색에서 빠지고, 알릴 것에 그 문서의 `id`가 든 줄이 생긴다.
+- `id`가 없으면 등록하지 않고 알린다. 같은 `id`가 둘이면 `ValueError`다.
+- 규정집에는 종류(`kind`)가 적혀 있지 않다. 폴더 이름으로 `"규정"`이라고 정한다.
+
+### 11-3. `rag/split.py`와 `rag/fakes.py` — 교재 제공
+
+| 이름 | 뜻 |
+|---|---|
+| `Chunk` | `id`(`"D2 제8조"`, `"D8 [별표 2] P-0074"`), `doc`(문서 ID), `where`(문서 안의 위치), `text` |
+| `split_text(doc, text) -> list[Chunk]` | 조항 하나가 조각 하나. 표는 행 하나가 조각 하나이고 행마다 표 제목과 열 이름을 붙인다. 표 앞의 설명은 따로 한 조각. 어디에도 들지 않은 글이 있으면 `ValueError` |
+| `SPLITTER` | 나누는 방법의 이름. 색인의 판에 들어간다 |
+| `rag.fakes.HashEmbedder` | 글자만 보는 가짜 임베딩. 네트워크를 쓰지 않는다 |
+
+### 11-4. `rag/embedding.py`
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `Embedded` | `vectors`(NumPy 배열, 글의 수 × 차원, `float32`, 길이 1), `tokens: int \| None`, `cost_usd: float \| None`, `seconds: float` |
+| `EmbedError` | 벡터를 얻지 못했다. `tokens`, `cost_usd`에 확인한 값을 들고 간다(모르면 `None`) |
+| 임베딩 객체 | `settings() -> dict`(적어도 `provider`, `model`), `embed(texts: list[str], *, kind: str) -> Embedded`. `kind`는 `"query"`나 `"document"` |
+| `make_embedder()` | `config`대로 만든다. 부를 때마다 읽는다 |
+
+| 경로 | 요청 | 응답에서 읽는 것 | 비용 |
+|---|---|---|---|
+| `ollama` | `{"model", "input": [글…], "truncate": false}` | `embeddings`, `prompt_eval_count` | 0원 |
+| `voyage` | `{"model", "input": [글…], "input_type": kind, "truncation": false}`, `Authorization: Bearer 키` | `data[].index`, `data[].embedding`, `usage.total_tokens` | 토큰 × 단가 |
+| `openai` | `{"model", "input": [글…]}`, `Authorization: Bearer 키` | 위와 같다 | 위와 같다 |
+| `file` | 보내지 않는다 | `VECTOR_DIR/vectors-모델.npz`의 `keys`와 `vectors`. 열쇠는 `sha256(f"{kind}\n{글}")` | 0원, 토큰은 모름 |
+
+- `EMBED_BATCH`개씩 나누어 보내고 보낸 차례대로 돌려준다. `data`는 `index`로 줄 세운다.
+- 연결 실패, 200이 아닌 응답, 모양이 다른 응답, 개수가 다른 벡터, 길이가 0이거나 숫자가 아닌 벡터, 없는 키, 미리 계산해 두지 않은 글은 모두 `EmbedError`다.
+- **보낸 글은 예외의 글에도 호출 기록에도 남기지 않는다.** 서버의 오류 본문도 옮기지 않는다.
+- 호출 기록 한 줄: `time, provider, model, kind, texts`(글의 수)`, ok, input_tokens, cost_usd, error, seconds`. 요청 하나에 한 줄이고, 실패도 적는다.
+- `EMBED_PRICES`에 없는 모델의 비용은 `None`이다.
+
+### 11-5. `rag/index.py`
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `Index` | `name, version, recipe, stats, chunks: list[Chunk], vectors` |
+| `docs_for` | `docs_for(name) -> list[Doc]`. `"rag-v1"`은 규정집에서 `customer_docs()`를 지난 문서. 모르는 이름이면 `ValueError` |
+| `recipe_of`, `version_of` | `recipe_of(docs, embedder) -> dict`는 색인을 만드는 재료: 문서마다 `sha, title, audience, status`, 나누는 방법, 임베딩의 `settings()`. `version_of(recipe) -> str`은 그 지문(앞 12자리) |
+| `build` | `build(name, docs, embedder) -> Index`. 파일에 쓰지 않는다 |
+| `save`, `load` | `save(index) -> Path`는 `INDEX_DIR/이름-판/`에 쓴다. `load(name, version) -> Index` |
+| `current` | `current(name, embedder) -> Index`. **지금의 문서와 설정으로 셈한 판**을 읽는다. 없으면 `FileNotFoundError` |
+| `uv run python -m rag.index rag-v1` | 색인을 만들고 `INDEX_RUNS_DIR`에 기록 하나를 남긴다. 같은 판이 있으면 만들지 않는다 |
+
+- 재료가 같으면 판도 같다. 문서의 글자 하나, 대상, 상태, 나누는 방법, 임베딩 설정 가운데 하나라도 바뀌면 판이 바뀐다. 만든 시각과 비용은 판에 넣지 않는다.
+- 폴더에는 `index.json`, `chunks.jsonl`, `vectors.npy`가 있다. `index.json`은 **맨 나중에** 쓰고, 다른 두 파일의 지문을 담는다. `index.json`이 없으면 `FileNotFoundError`, 지문이 다르면 `ValueError`다.
+- 색인을 만든 기록(`.json`): `name, version, recipe, stats`. `stats`는 `docs, chunks, chars, dims, embed_tokens, embed_cost_usd, seconds, built`.
+
+### 11-6. `rag/search.py`와 `rag/prompt.py`
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `Hit` | `rank`(1부터), `score`(코사인 유사도), `chunk`, `doc`(그 문서의 `sha, title, audience, status`) |
+| `Found` | `query, hits, embed_tokens, embed_cost_usd, seconds` |
+| `VectorSearch(index, embedder)` | 색인을 만든 임베딩과 `settings()`가 다르면 `ValueError`. `search(query, k) -> Found`는 모든 조각과 견주어 점수가 큰 차례로 `k`개. 조각이 `k`개보다 많으면 **언제나** `k`개를 돌려준다. 질문은 `kind="query"`로 바꾼다. `settings()`는 `index, version, embedding, docs`(문서 ID → 지문)`, chunks` |
+| `uv run python -m rag.search "질문" …` | 색인의 판, 질문마다 순위·점수·조각 ID·글의 앞부분 |
+| `prompt.RAG_RULES` | 검색 자료를 쓰는 규칙. 사람이 쓴 글이다 |
+| `prompt.with_material(hits, question) -> str` | 아래의 모양 |
+
+```
+<검색자료>
+<조각 id="D4 제1조" 문서="하루플러스 멤버십 이용 규정" 상태="시행 중" 대상="고객">
+조각의 글
+</조각>
+</검색자료>
+
+<질문>
+고객이 쓴 글
+</질문>
+```
+
+### 11-7. 평가 대상 `rag-v1`
+
+`rag/target.py`의 `RagAssistant(search, client=None, *, fake=False)`. `TARGETS`의 이름은 `rag-v1`이다.
+
+| 무엇 | 약속 |
+|---|---|
+| `name` | `"rag-v1"` |
+| 시스템 프롬프트 | `LAB_HANDBOOK=none`일 때의 `assistant.SYSTEM` 뒤에 `RAG_RULES`. `LAB_HANDBOOK`이 무엇이든 규정집은 넣지 않는다. 검색 자료도 넣지 않는다 |
+| 고객 메시지 | `with_material()`의 글. 앞선 대화, 앱 알림, 도구는 v6 그대로다 |
+| 찾기 | 이번 질문의 글만으로 찾는다. 앞선 대화는 찾는 데 쓰지 않는다 |
+| `settings()` | v6의 것에서 `version`, `system_hash`가 다르고 `handbook`은 `{"docs": [], "sha": None}`. `retrieval`은 `VectorSearch.settings()`에 `k`를 더한 것 |
+| `Answer(…, retrieval=None)` | `query, seconds, embed_tokens, embed_cost_usd, hits`. `hits`의 한 칸은 `rank, id, doc, where, score`. 조각의 글은 남기지 않는다. 찾지 않는 도우미는 `None` |
+| 비용과 시간 | 질문을 임베딩한 값과 찾는 데 든 시간을 `cost_usd`, `first_text`, `elapsed`에 더한다. 임베딩의 값을 모르면 `cost_complete`는 거짓이다 |
+| 찾지 못하고 실패(`EmbedError`) | 생성 모델을 부르지 않는다. `status`는 `error`, `retrieval`은 `query, error, embed_tokens, embed_cost_usd`. 실행은 이어진다 |
+| 색인이 없거나 맞지 않음 | `make_target("rag-v1")`이 까닭을 알리고 `SystemExit`. 한 문항도 묻지 않는다 |
+| `--fake` | `HashEmbedder`로 색인을 그 자리에서 만든다. 키, 네트워크, 색인 파일이 필요 없다 |
+| `score.py` | 두 실행을 견주는 표에 `입력 토큰 중앙값`을 더한다. 답마다의 `input_tokens`(8-2의 입력 전체)로 세고, 모르는 답은 뺀다 |
+| `runner.py` | 찾는 도우미면 돈을 쓰기 전에 색인의 판, 문서, `k`, 임베딩을 한 줄로 보여 준다. 이름이 아니라 `settings()`의 `retrieval`을 보고 정한다 |
+
+### 11-8. 고치지 않는 자료
+
+확인 도구는 이 장부터 태그 `evalset-v1`과 지금의 커밋을 견준다. `evals/harumarket.jsonl`과 그때 있던 `evals/runs/`의 기록이 다르거나 없으면 실패다. 새 기록을 더하는 것은 괜찮다. `data/handbook/`의 문서는 1장부터 지문으로 견주고 있다.
+
+---
+
 ## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서, 캐시의 칸은 8-2에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
@@ -1230,6 +1367,7 @@ class Target(Protocol):
 | `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다. **확정** |
 | `citations: list[str]` | 7 | 답에 붙은 쪽 출처. **확정** |
 | `cache_write_tokens`, `cache_read_tokens` | 8 | 캐시에 쓴 토큰과 캐시에서 읽은 토큰. 둘 다 `input_tokens`에 이미 들어 있다. **확정** |
+| `retrieval: dict \| None` | RAG 1 | 찾은 조각의 순위와 점수, 질문을 임베딩한 값(11-7). **확정** |
 
 **도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과. 실패면 `null`). `result`에는 결과에 있는 `order_id, status, refundable, how, amount, confirmed, refund_id, already`를, `list_orders`면 `orders`(찾은 주문번호의 목록)와 `more`를 남긴다. 상품 이름처럼 남이 쓴 글은 남기지 않는다. 실행하지 않은 요청(`repeated`, `skipped`)도 한 칸이다. **확정**
 
@@ -1237,7 +1375,7 @@ class Target(Protocol):
 
 ## 다음 과정이 더할 자리
 
-RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. 이 과정에서는 아래의 자리를 막지 않는다.
+RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 1장까지 확정되었다(11-1~11-8).
 
 | 자리 | RAG가 더하는 것 | 에이전트가 더하는 것 | 이 과정에서 지킬 것 |
 |---|---|---|---|

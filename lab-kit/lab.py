@@ -197,6 +197,15 @@ def test_names(path: Path) -> set[str]:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")}
 
 
+def changed_since(repo: Path, tag: str, paths: list[str]) -> list[str]:
+    """태그를 붙인 뒤로 고치거나 지운 파일. 새로 더한 파일은 세지 않는다."""
+    if not git(repo, "rev-parse", "--verify", "-q", f"refs/tags/{tag}^{{commit}}", check=False):
+        return [f"태그가 없어 얼린 자료를 견주지 못했다: {tag}"]
+    lines = git(repo, "diff", "--name-status", "--no-renames", f"refs/tags/{tag}", "HEAD", "--", *paths).splitlines()
+    return [f"고치면 안 되는 자료가 바뀌었다: {line.partition(chr(9))[2]}({tag} 뒤에 {'지움' if line[0] == 'D' else '고침'})"
+            for line in lines if line[0] != "A"]
+
+
 def judge(label: str, result: dict | None, blocked: list[str]) -> list[str]:
     problems = [f"{label}: 외부 통신을 하려 했다(보내기 전에 막음): " + " ← ".join(line.split("\t")) for line in blocked]
     if result is None:
@@ -253,6 +262,9 @@ def check(chapter: str, show: bool = False) -> int:
                     problems.append(f"교재의 자료가 없다: {mark['file']}")
                 elif sha(path) != mark["sha256"]:
                     problems.append(f"고치면 안 되는 자료가 바뀌었다: {mark['file']}")
+        for mark in manifest().get("frozen", []):
+            if order.index(mark["since"]) <= order.index(chapter):
+                problems += changed_since(repo, mark["tag"], mark["paths"])
         shutil.rmtree(folder, ignore_errors=True)
         for name in wanted:
             (folder / name).parent.mkdir(parents=True, exist_ok=True)

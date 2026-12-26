@@ -65,16 +65,16 @@ def test_two_runs_never_share_a_file(write_cases, make_case, stub, tmp_path):
 
 
 def test_targets_are_interchangeable_and_new_columns_are_kept(write_cases, make_case, stub, read_run):
-    """실행기를 고치지 않고 바꿔 낀다. 다음 과정의 RAG 도우미가 더한 칸도 그대로 적는다."""
+    """실행기를 고치지 않고 바꿔 낀다. 다음 과정의 도우미가 더한 칸도 그대로 적는다."""
     @dataclasses.dataclass(frozen=True)
-    class RagAnswer(Answer):
-        retrieval: list = dataclasses.field(default_factory=list)
+    class NewAnswer(Answer):
+        added_later: list = dataclasses.field(default_factory=list)
 
     cases = write_cases(make_case("x01"))
     old = read_run(run_eval(stub("답", name="v2"), cases, repeats=1))
-    new = read_run(run_eval(stub(RagAnswer("답", "ok", retrieval=[{"doc": "D2"}]), name="rag-v1"), cases, repeats=1))
+    new = read_run(run_eval(stub(NewAnswer("답", "ok", added_later=[{"doc": "D2"}]), name="rag-v1"), cases, repeats=1))
     assert (old[0]["target"], new[0]["target"]) == ("v2", "rag-v1")
-    assert new[1]["retrieval"] == [{"doc": "D2"}] and "retrieval" not in old[1]
+    assert new[1]["added_later"] == [{"doc": "D2"}] and "added_later" not in old[1]
 
 
 # ── 처음 상태 ──────────────────────────────────────────────────
