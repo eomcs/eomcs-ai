@@ -141,3 +141,13 @@ sha256 = "aad154a34166df3b8d2ce327d3ad1d618e4d3906cf6649f162880ec8db172354"
 since = "ch07"
 file = "data/images/receipt-smudged-dev.jpg"
 sha256 = "504fd8f7068da71859fe572e338dac8a2b1cd653fdc78eba933576018cb3b563"
+
+[[fingerprint]]
+since = "ch09"
+file = "data/responses-roundtrip-example.json"
+sha256 = "b08543042bd0368d1d5eaf1e3245316b1f65db7406fffbe3b2c5e750ef8f8ec4"
+
+[[fingerprint]]
+since = "ch09"
+file = "data/responses-stream-example.jsonl"
+sha256 = "3eaa09f54f73d61cc57fafafa293574817ddba0e763b825ed4e17691e44b51f1"

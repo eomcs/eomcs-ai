@@ -1057,15 +1057,109 @@ class Target(Protocol):
 | 평가 | `Gate`를 쓰지 않는다. 실행기의 호출 한도(4-5)가 있다 |
 | 평가셋 | `p07`을 더해 25문항. 질문 쪽은 교재가 정하고 인수 테스트가 원본과 대조한다 |
 
-## 9장. 여러 제공사 — 초안
+## 9장. 여러 제공사 — 확정
 
-| 파일 | 약속 |
+### 9-1. 바꾸지 않는 것
+
+`tools.py`, `assistant.py`, `conversation.py`, `grading.py`, `evals/harumarket.jsonl`은 한 줄도 고치지 않는다. 버전은 `v6` 그대로다. 권한 검사, 입력 검사, 승인은 `tools.run_tool()`에만 있다. 어댑터와 공통 루프는 그것을 부르기만 한다.
+
+| 파일 | 하는 일 | 모르는 것 |
+|---|---|---|
+| `portable.py` | 공통 모양과 도구 루프 | 어느 SDK도 불러오지 않는다 |
+| `responses_format.py` | 공통 모양과 Responses API의 JSON을 오간다 | 네트워크, SDK |
+| `providers.py` | 제공사의 API를 한 번 부른다 | 주문, 환불, 권한 |
+
+### 9-2. 공통 모양: `portable.py`
+
+모두 고칠 수 없는 데이터 클래스다. `*`가 붙은 칸은 기본값이 있다.
+
+| 이름 | 칸 |
 |---|---|
-| `portable.py` | `Provider(Protocol)`: `name`, `model`, `settings()`, `step(rules, items, *, tools=True) -> Step`. `Step(provider, model, text, tool_calls, status, stop_reason, 토큰·비용…, native)`. 대화의 항목 `User`, `Said`, `Note`, `ModelTurn`, `Results`. `answer(provider, question, session, *, rules, history=()) -> PortableReply` |
-| `responses_format.py` | 네트워크 없이 모양만 바꾼다: `to_tool(tool)`, `to_input(items, provider)`, `to_step(data, …)` |
-| `providers.py` | `make_provider(name, *, client=None)`: `anthropic`, `openai`, `local` |
+| `ToolCall` | `id`(결과를 짝짓는 ID), `name`, `arguments`(인자의 **JSON 글**. 풀지 않는다) |
+| `Step` | `provider, model, text, tool_calls*`(튜플)`, status*, stop_reason*, input_tokens*, output_tokens*, cache_write_tokens*, cache_read_tokens*, cost_usd*, elapsed*, request_id*, served_model*, native*`(받은 블록이나 항목 그대로의 튜플). 속성 `usable`은 `CallResult`와 뜻이 같다 |
+| `User(text)`, `Said(text)`, `Note(text)` | 고객의 말, 도우미가 전에 한 말, 앱 알림 |
+| `ModelTurn(step)` | 이 턴에서 받은 모델의 답 |
+| `ToolResult(call_id, content, is_error=False)`, `Results(results)` | 도구 결과 하나, 한 번의 답에 대한 결과 모두(요청의 차례) |
 
-`tools.py`, `assistant.py`, 평가셋은 고치지 않는다. 권한 검사를 어댑터에 복사하지 않는다. `status`의 값은 1-3의 표와 같다.
+- `status`는 1-3의 값이다. `stop_reason`에는 제공사가 준 값을 남긴다.
+- `input_tokens`는 8장부터의 뜻, 곧 캐시까지 든 **입력 전체**다.
+- 모르는 토큰과 비용은 `None`이다.
+
+`Provider(Protocol)`: `name`, `model`, `settings() -> dict`, `step(rules, items, *, tools=True) -> Step`. `rules`는 시스템 프롬프트의 글이다(`assistant.SYSTEM`에는 규정집이 이미 들어 있다). `tools=False`이면 정의는 그대로 보내고 부르지는 못하게 한다. API 오류는 그대로 던진다.
+
+### 9-3. 모양 바꾸기: `responses_format.py`
+
+| 이름 | 약속 |
+|---|---|
+| `to_tool(tool)` | `{"type": "function", "name", "description", "parameters", "strict"}`. 설명과 스키마는 그대로다 |
+| `to_input(items, provider)` | `User`→`user`, `Said`→`assistant`, `Note`→`developer` 메시지(`{"role", "content": 글}`). `Results`→결과마다 `function_call_output` 하나. 실패한 결과의 `output`은 `{"error": 글}`의 JSON이다 |
+| | `ModelTurn`은 `step.provider`가 `provider`와 같으면 `native`를 받은 그대로 돌려준다. `encrypted_content`가 없는 사고 항목만 뺀다. 다르면 글과 호출만 다시 쓴다 |
+| `to_step(data, *, provider, model, elapsed=0.0, request_id=None, free=False)` | 응답(JSON 딕셔너리)을 `Step`으로. `free`는 요금이 없는 서버다 |
+
+| 응답 | `status` | `stop_reason` |
+|---|---|---|
+| `completed`, 호출 없음 | `ok` | `completed` |
+| `completed`, `function_call` 있음 | `tool_use` | `completed` |
+| `completed`, `refusal` 있음 | `refused` | `completed` |
+| `incomplete`, 까닭이 `max_output_tokens` | `truncated`. 호출이 있어도 그렇다 | `incomplete:max_output_tokens` |
+| `incomplete`, 까닭이 `content_filter` | `refused` | `incomplete:content_filter` |
+| 그 밖 | `unknown` | 온 값 |
+
+비용은 `llm.cost_usd()`로 셈한다. OpenAI의 `input_tokens`에는 캐시의 토큰이 들어 있으므로 빼서 넘긴다. 사용량이 없으면 토큰도 비용도 `None`, `free`이고 사용량이 있으면 비용은 0이다.
+
+### 9-4. 어댑터: `providers.py`
+
+`make_provider(name, *, client=None) -> Provider`. 이름은 `anthropic`, `openai`, `local`이다. 모르는 이름이면 `ValueError`. 설정은 이때 읽는다. 키가 없어도 만들 수 있고, 부를 때 실패한다.
+
+| 어댑터 | 보내는 것 |
+|---|---|
+| `anthropic` | 같은 질문에서 v6가 보내는 요청과 **같다**. 규칙, 메시지, 도구, 설정, 캐시 지점이 모두 같다 |
+| `openai` | Responses API. 첫 `developer` 메시지가 `rules`다. `store`는 거짓, `include`에 `reasoning.encrypted_content` |
+| `local` | `config.LOCAL_BASE_URL`의 Responses API. `rules`는 `instructions`에 넣는다. `store`와 `include`를 보내지 않는다. **OpenAI의 키를 보내지 않는다.** 다시 시도하지 않는다 |
+
+받은 항목을 돌려보낼 때는 받은 칸만 보낸다. SDK가 채운 `null`을 보내지 않는다.
+
+| `config` | 기본값(환경 변수) |
+|---|---|
+| `OPENAI_MODEL`, `OPENAI_EFFORT` | `gpt-6-luna`(`LAB_OPENAI_MODEL`), `low`(`LAB_OPENAI_EFFORT`) |
+| `PRICES` | OpenAI의 모델을 더한다. 확인한 날은 `OPENAI_PRICES_CHECKED_ON` |
+| `LOCAL_BASE_URL`, `LOCAL_MODEL`, `LOCAL_EFFORT` | `http://localhost:11434/v1/`(`LAB_LOCAL_BASE_URL`), `qwen3-8b-32k`(`LAB_LOCAL_MODEL`), 빈 글(`LAB_LOCAL_EFFORT`. 비었으면 보내지 않는다) |
+| `LOCAL_TIMEOUT_SECONDS` | 300(`LAB_LOCAL_TIMEOUT_SECONDS`) |
+
+- 내 컴퓨터의 모델은 `PRICES`에 넣지 않는다. 요금이 없다는 것은 어댑터가 안다.
+- 1장의 안전장치는 어느 제공사든 같다. 단가를 모르는 모델은 `ValueError`(`local`은 뺀다), 호출 한도(`MAX_CALLS_PER_RUN`)는 **모든 제공사를 합쳐** 세고 넘으면 `CallLimitError`. 둘 다 보내지 않는다.
+- 호출 기록(1-4)에 같은 칸으로 한 줄씩 남긴다. `purpose`는 `portable-이름`이다. `openai`와 `local`의 줄에는 `provider` 칸이 더 있다. 이 칸이 없는 줄은 Anthropic이다.
+- `failures.kind_of()`는 OpenAI SDK의 예외도 네 종류로 나눈다. 429 가운데 코드가 `insufficient_quota`인 것은 `ours`다. `failures.API_ERRORS`는 어느 제공사든 호출하다 난 실패를 잡는 묶음이다.
+
+### 9-5. 공통 루프: `portable.answer()`
+
+`answer(provider, question, session, *, rules, history=()) -> PortableReply`
+
+`PortableReply`: `text, status, steps, tool_calls, rounds, limit, failure, failed_calls, elapsed`. `tool_calls`와 `rounds`는 6-5의 칸이다.
+
+| 상황 | 하는 일 |
+|---|---|
+| `status`가 `tool_use` | 요청받은 도구를 모두 실행하고 다시 부른다. **그 밖의 상태에서는 호출이 들어 있어도 실행하지 않는다** |
+| 인자가 JSON 객체가 아니다 | 실행하지 않는다. 오류 결과를 돌려주고 `error`를 `invalid_json`으로 적는다. `input`에는 온 글을 남긴다 |
+| 도구를 `MAX_TOOL_ROUNDS`번 불렀다 | v6와 같은 알림을 붙이고 `tools=False`로 마무리 호출을 한 번 한다. `limit`은 `rounds` |
+| 마무리 호출이 또 도구를 요청했다 | 실행하지 않는다. `status`는 `error` |
+| `API_ERRORS` | 안내로 끝낸다. `status`는 시간 초과면 `timeout`, 아니면 `error`. `failed_calls`는 1 |
+| 쓸 수 없는 답 | 받은 글 뒤에 안내를 붙인다. `status`는 `truncated`, `refused`, `empty`, `error` |
+| 그 밖의 예외 | 버그다. 잡지 않는다 |
+
+스트리밍, 첨부, 대신 쓸 모델, 시간·비용의 상한, 되풀이 검사, 승인 화면은 없다. 승인을 받을 수 없으므로 환불은 접수되지 않는다.
+
+### 9-6. 평가와 문서
+
+| 이름 | 뜻 |
+|---|---|
+| `TARGETS` | `portable-anthropic`, `portable-openai`, `portable-local`을 더한다. `--fake`이면 어느 서버에도 닿지 않는다 |
+| `settings()` | `provider, model, effort, handbook, max_tokens, system_hash, tools_hash`가 있다. 뒤의 셋은 `assistant`와 같은 방법으로 만든다. 키는 넣지 않는다 |
+| 첨부가 있는 문항 | 묻지 않고 `status`를 `error`로, 까닭을 `detail`에 적는다. 빼지 않는다 |
+| `first_text` | `None`. 스트리밍하지 않아 재지 않았다 |
+| 실행 기록의 `meta` | `sdk_openai`(OpenAI SDK의 버전)를 더한다 |
+| `docs/providers.md` | 대응표. 번호로 시작하는 줄(`\| 1 \| …`)마다 공식 문서의 주소가 하나 이상 있다. 확인한 날짜(YYYY-MM-DD)가 있다 |
+| `data/responses-roundtrip-example.json` | 교재가 준 주문 조회 한 번의 왕복. 고치지 않는다 |
 
 ## 10장. 마무리 — 초안
 
