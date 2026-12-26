@@ -30,3 +30,17 @@ def asks_tool(api):
                     for n, value in enumerate(inputs, start=1)]
         api.say(content=content, stop_reason=stop_reason)
     return reply
+
+
+@pytest.fixture
+def ask(login):
+    """ask("질문", session=…) → (글 조각들, Reply, 대화). 글이 아닌 진행 표시(6장)는 건너뛴다."""
+    import assistant
+    from conversation import Conversation
+
+    def run(question="20261203-1188 언제 와요?", *, session=None, talk=None, **options):
+        talk = talk if talk is not None else Conversation(assistant.SYSTEM)
+        *items, reply = assistant.stream_reply(talk, question, session=session or login(), **options)
+        assert isinstance(reply, assistant.Reply)
+        return [item for item in items if isinstance(item, str)], reply, talk
+    return run

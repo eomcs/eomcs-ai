@@ -55,7 +55,7 @@ def test_result_is_json_for_the_same_call(login):
     done = run(login(), id="toolu_이번-호출")
     assert (done.block["type"], done.block["tool_use_id"]) == ("tool_result", "toolu_이번-호출")
     assert not done.block.get("is_error") and json.loads(done.block["content"]) == get_order(MINE, session=login())
-    assert done.record == {"name": "get_order", "input": {"order_id": MINE}, "error": None}
+    assert {k: done.record[k] for k in ("name", "input", "error")} == {"name": "get_order", "input": {"order_id": MINE}, "error": None}
 
 
 def test_unneeded_personal_data_stays_home(login):

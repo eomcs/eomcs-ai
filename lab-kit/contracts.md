@@ -699,31 +699,154 @@ class Target(Protocol):
 - `Answer.tool_calls: list[dict]`를 더한다. 기본값은 빈 리스트다. `Reply.tool_calls`의 기록을 **리스트로** 옮긴다. `settings()`에 `tools_hash`(도구 정의의 지문)를 더한다. 설명 한 줄만 고쳐도 결과가 달라지기 때문이다.
 - `config.EVAL_CALLS_PER_ANSWER`는 **4**다. 기본 모델에서 두 번, 대신 쓸 모델이 턴을 처음부터 다시 하면 두 번 더.
 
-## 6장. 도구 II와 승인 — 초안
+## 6장. 도구 II와 승인 — 확정
 
-| 파일 | 약속 |
+모델은 필요한 만큼 도구를 되풀이해 부른다. 언제 멈출지, 얼마인지, 접수해도 되는지는 코드와 고객이 정한다.
+
+### 6-1. `config.py`와 `shop.py`에 더하는 것
+
+| 이름 | 값 | 뜻 |
+|---|---|---|
+| `MAX_TOOL_ROUNDS` | 4 | 한 턴에서 도구를 부를 수 있는 호출의 수. 그 뒤에 마무리 호출이 한 번 더 있다 |
+| `TURN_SECONDS` | 45 | 턴을 시작한 뒤 이만큼 지나면 도구를 더 시작하지 않는다 |
+| `TURN_BUDGET_KRW` | 30.0 | 이 턴에서 끝까지 받은 호출의 비용이 이만큼이면 도구를 더 시작하지 않는다 |
+| `MAX_REPEATS` | 2 | 같은 호출을 되풀이한 횟수가 이만큼이면 마무리한다 |
+| `EVAL_CALLS_PER_ANSWER` | 10 | `(MAX_TOOL_ROUNDS + 1) × 2`. 대신 쓸 모델이 턴을 처음부터 다시 하면 두 배다 |
+
+네 상한은 쓸 때마다 `config`에서 읽는다. `shop.connect_rw(path=DB_PATH)`는 쓸 수 있는 연결이다. **쓰기 도구만** 쓴다. 파일이 없으면 만들지 않고 실패한다. 읽기 도구는 5장처럼 `shop.connect()`로 연다.
+
+### 6-2. `tools.py`: 찾기와 계산
+
+`TOOLS`는 `get_order`, `list_orders`, `calc_refund`, `request_refund`의 넷이다. 모두 `strict`가 참이고 `additionalProperties`가 거짓이며 모든 칸이 필수다. `WRITES: set[str]`은 데이터를 바꾸는 도구의 이름이고 지금은 `{"request_refund"}`이다.
+
+| 도구 | 입력 | 돌려주는 칸 |
+|---|---|---|
+| `list_orders` | `since`, `until`(`YYYY-MM-DD`나 `null`. 그날을 포함한다), `keyword`(상품 이름의 일부. 1~20자나 `null`) | `orders`(칸 `order_id`, `ordered_on`, `status`, `order_total`, `items`의 목록), `more` |
+| `calc_refund` | `order_id`, `reason`(`단순 변심`이나 `불량·오배송`) | 아래 표 |
+| `request_refund` | `calc_refund`와 같다. **금액·고객 ID·승인 여부를 입력에 두지 않는다** | 6-3 |
+
+- 함수는 `list_orders(since, until, keyword, *, session)`, `calc_refund(order_id, reason, *, session)`, `request_refund(order_id, reason, *, session, approve)`이고 딕셔너리를 돌려준다. 실패의 종류와 글은 5-1을 따른다. 입력의 모양이 다르거나 `since`가 `until`보다 늦으면 `invalid_input`이다.
+- `list_orders`는 **로그인한 고객의 주문만**, 최근 것부터 열 개까지 돌려준다. 더 있으면 `more`가 참이다. 찾은 것이 없으면 빈 목록이고 오류가 아니다. `keyword`의 `%`와 `_`는 글자로 찾는다.
+
+**`calc_refund`가 돌려주는 칸**
+
+| 칸 | 뜻 |
 |---|---|
-| `config.py` | `MAX_TOOL_ROUNDS`, `TURN_SECONDS`, `TURN_BUDGET_KRW`, `MAX_REPEATS` |
-| `tools.py` | `list_orders(search, *, session)`, `calc_refund(order_id, reason, *, session)`, `request_refund(order_id, reason, *, session, approve)`. `reason`은 `단순 변심`, `불량·오배송` |
-| | `WRITES: set[str]`: 데이터를 바꾸는 도구의 이름 |
-| | `Pending(id, customer, order_id, how, reason, amount)`와 `question() -> str`: 확인을 기다리는 일. 모든 값은 코드가 정한다. `id`는 내용으로 만들어 같은 내용이면 같다 |
-| | `Approve = Callable[[Pending], bool]`: 화면이 준다. `run_tool(…, approve=None)` |
-| `shop.py` | `connect_rw(path=DB_PATH)`: 쓰기 도구만 쓴다 |
-| `assistant.py` v4 | `stream_reply(…, approve=None) -> Iterator[str \| Progress \| Reply]`. `Reply.rounds`, `Reply.limit`, `Reply.warning` |
+| `order_id`, `status`, `paid` | 주문번호, 상태, 낸 금액(상품 + 배송비) |
+| `refundable` | 지금 접수할 수 있는가 |
+| `how` | `주문 취소`, `반품`, `받은 뒤 반품`. 이미 취소된 주문이면 `None` |
+| `amount` | 돌려받을 금액. 접수할 수 없으면 `None`(아직 결제하지 않았으면 0) |
+| `confirmed` | 데이터만으로 금액이 정해졌는가 |
+| `deadline` | 받은 상품의 반품 신청 기한(`YYYY-MM-DD`). 그 밖에는 `None` |
+| `note` | 고객에게 함께 알릴 것 |
 
-- `approve`가 없으면 접수하지 않는다. **기본값이 "하지 않음"이다.**
-- 접수의 차례: 저장된 결과 확인 → 코드의 계산 → 확인 → 쓰기 잠금을 잡고 다시 확인 → 한 번만 기록. 확인한 내용과 달라졌으면 접수하지 않는다.
-- 표 `refunds`의 `approval_id`와 `order_id`는 `UNIQUE`다. 이미 접수된 주문이면 묻지 않고 그 결과를 돌려준다.
+금액과 기한은 규정(D2 제7~10조, D4 제2조)대로 **코드가** 정하고 오늘은 `session.today`다. 해석이 갈릴 수 있는 셋은 이렇게 정한다.
 
-| 상황 | 이 요청 뒤 `refunds`의 행 |
+- 주문은 통째로 환불한다. 그래서 무료배송으로 받은 주문을 단순 변심으로 반품하면 남는 상품이 없어 첫 배송비도 뺀다. 하루플러스 회원의 무료배송은 회원 혜택이므로 첫 배송비를 빼지 않는다.
+- 하루플러스 회원의 단순 변심 반품은 이번 달에 면제를 몇 번 썼는지 데이터에 없다. `confirmed`를 `False`로 두고, `amount`는 면제가 **없을 때**의 금액이다.
+- 태그를 뗐는지처럼 받아 봐야 아는 것은 막지 않고 `note`에 적는다.
+
+### 6-3. `tools.py`: 확인과 접수
+
+| 이름 | 뜻 |
 |---|---|
-| 승인 전, 거절, 승인이 오지 않음, 승인 뒤 값이 바뀜 | 0 |
-| 저장이 끝나기 전에 끊겨 롤백됨 → 기존 승인이 아직 유효하고 다시 시도해 성공 | 0 → 1 |
-| 저장이 끝나기 전에 끊겨 롤백됨 → 그사이 값이 바뀌어 기존 승인으로 다시 시도 | 0 → 0 (`changed`) |
-| 저장이 끝난 뒤 끊김 → 같은 요청이 다시 옴 | 1 → 1 |
+| `Pending(id, customer, order_id, how, reason, amount)` | 고칠 수 없는 데이터 클래스. 고객의 확인을 기다리는 일. **모든 값을 코드가 정한다** |
+| `Pending.id` | **승인 작업 ID.** 나머지 다섯 값의 지문이다. 같은 내용이면 같고 하나라도 다르면 다르다. `tool_use`의 ID를 쓰지 않는다 |
+| `Pending.question() -> str` | 확인 화면의 글. 주문번호, 방법, 쉼표를 찍은 금액(`89,000원`)이 있다 |
+| `Approve = Callable[[Pending], bool]` | 화면이 준다. `True`일 때만 승인이다 |
+| `run_tool(…, approve=None)` | 쓰기 도구에 넘긴다. **없으면 접수하지 않는다** |
+| `refunds_of(session) -> list[dict]` | 로그인한 고객의 접수 내역(칸 `refund_id`, `order_id`, `how`, `reason`, `amount`, `requested_on`). 없으면 빈 목록 |
 
-- 더해지는 실패의 종류: `not_refundable`, `unconfirmed`, `declined`, `not_approved`, `changed`.
-- 상한의 이름(`limit`): `rounds`, `time`, `cost`, `repeats`.
+접수하면 `refunds` 표에 한 줄을 넣는다. 칸은 `refund_id`, `approval_id`, `order_id`, `customer_id`, `how`, `reason`, `amount`, `requested_on`이고, **`approval_id`와 `order_id`는 저마다 `UNIQUE`다.** 표는 처음 접수할 때 만든다. `data/shop.sql`에 넣지 않는다. 넣으면 `data_hash`가 바뀌어 지난 실행과 견줄 수 없다.
+
+**접수의 차례**
+
+1. 이 주문이 이미 접수되었으면 묻지 않고 그 결과를 돌려준다.
+2. `calc_refund`로 계산한다. 접수할 수 없거나 금액이 확정되지 않으면 묻지 않고 끝낸다.
+3. 고객에게 묻는다. 이때는 데이터베이스를 잠그지 않는다.
+4. 쓰기 잠금을 잡고 **다시 계산한다.** 접수할 수 없거나, 확정되지 않았거나, 승인 작업 ID가 다르면 접수하지 않는다.
+5. 한 번만 기록하고, **저장된 것을** 돌려준다.
+
+돌려주는 칸은 `status`(`접수됨`), `refund_id`, `order_id`, `how`, `amount`, `already`(전에 접수된 것인가)다.
+
+| 더해지는 실패의 종류 | 언제 |
+|---|---|
+| `not_refundable`, `unconfirmed` | 접수할 수 없다, 금액이 확정되지 않았다. 고객에게 묻지 않는다 |
+| `not_approved` | 물을 화면(`approve`)이 없다 |
+| `declined` | 고객이 거절했다 |
+| `changed` | 확인한 뒤에 주문이 달라졌다 |
+| `repeated`, `skipped` | 6-4 |
+
+쓰기 도구의 `internal`은 "접수되지 않았다"고 하지 않는다. 되었는지 **알 수 없다**고 하고 앱의 `주문 내역`에서 확인하게 한다.
+
+**판정표** — 그 주문의 첫 환불 요청을 기준으로 한다.
+
+| 상황 | `refunds`의 행 |
+|---|---|
+| 승인 전, 거절, 승인이 오지 않음 | 0 |
+| 확인 화면을 본 뒤 상태·금액·확정 여부가 달라짐 | 0(`changed`). 바뀐 내용으로 다시 확인받으면 1 |
+| 저장하다 끊겨 롤백됨 | 0(`internal`). 내용이 그대로면 다시 시도해 1, 달라졌으면 0(`changed`) |
+| 저장이 끝난 뒤 답만 끊김 | 1. 같은 요청이 다시 와도 묻지 않고 같은 접수, 모두 1 |
+| 같은 주문을 두 곳에서 동시에 승인함 | 1. 둘 다 같은 접수 번호를 받는다 |
+
+### 6-4. `assistant.py` v4
+
+`stream_reply(…, approve=None) -> Iterator[str | Progress | Reply]`
+
+| 이름 | 뜻 |
+|---|---|
+| `VERSION` | `"v4"` |
+| `Progress(text)` | 도구를 실행하기 **전에** 내놓는 진행 표시. 답이 아니다. `Reply.text`, 대화, 첫 글자 시간에 넣지 않는다 |
+| `Reply(…, rounds=(), limit=None, warning=None)` | 5-3의 칸 뒤에 셋을 더한다. 단계 기록, 닿은 상한의 이름, 코드가 바로잡은 것(`unbacked_claim`) |
+
+**루프**
+
+- 호출마다 `tools`를 보내고 `tool_choice`는 `{"type": "auto"}`다. 한 답에 도구 요청이 여럿이면 차례로 모두 처리하고, 결과를 요청의 차례대로 **`user` 메시지 하나에** 담는다.
+- `status`가 `tool_use`인 동안 되풀이한다. 앞의 도구 왕복은 모두 함께 보낸다.
+- 상한에 닿으면 다음 호출이 **마무리 호출**이다. 도구 결과 뒤에 앱 알림(`role: "system"`)을 하나 더 붙이고 `tool_choice`를 `{"type": "none"}`으로 보낸다. 마무리 호출이 또 도구를 요청하면 실행하지 않는다(`unusable: tool_use`).
+
+| `Reply.limit` | 언제 |
+|---|---|
+| `time`, `cost` | 도구를 **시작하기 직전마다** 본다. 넘었으면 실행하지 않고 고객에게 묻지도 않고 오류 결과(`skipped`)를 돌려준다. 다음 호출을 보내기 전에도 본다 |
+| `repeats` | 같은 도구를 같은 입력으로 또 부르면 실행하지 않고 오류 결과(`repeated`)를 돌려준다. 그 수가 `MAX_REPEATS`가 되었다 |
+| `rounds` | 도구를 부른 호출이 `MAX_TOOL_ROUNDS`번이 되었다 |
+
+- `internal`로 끝난 호출은 되풀이로 세지 않는다. `changed`가 나오면 그때까지의 되풀이 기억을 지운다. 다시 계산하고 다시 확인받아야 하기 때문이다.
+- 상한에 닿은 뒤의 실패는 대신 쓸 모델로 넘기지 않는다. 그 밖의 조건은 5-3과 같다.
+
+**승인과 답**
+
+- 한 턴에서 같은 승인 작업 ID는 고객에게 한 번만 묻는다. 대신 쓸 모델로 턴을 처음부터 다시 해도 앞의 결정을 쓴다.
+- 쓰기 도구가 접수했거나(`error`가 `None`) 되었는지 모르는(`internal`) 턴이 정해 둔 안내로 끝나면, 안내 뒤에 `주문 내역`에서 확인하라는 말을 붙인다.
+- 답이 접수했다고 말하는데(`접수했습니다`, `접수되었습니다`, `접수가 완료되었습니다` 등) 이 고객의 접수가 하나도 없으면 바로잡는 글을 덧붙이고 `warning`을 남긴다. 바로잡는 글은 조각으로 내놓고 `Reply.text`와 대화에도 남긴다. `접수할까요?`나 `접수되지 않았습니다`는 바로잡지 않는다.
+- 앱 알림에 지난주의 첫날(월)과 끝날(일)을 `YYYY-MM-DD`로 더한다. 날짜 셈은 코드가 한다.
+- 고객 ID와 승인 작업 ID는 모델에게 보내지 않는다.
+
+### 6-5. 화면, 평가, 가짜
+
+| 이름 | 뜻 |
+|---|---|
+| `chat.py`의 확인 화면 | `Pending.question()`을 보여 주고 `y`를 받을 때만 승인한다. 빈 줄, 다른 글, 입력의 끝(EOF)은 거절이다. 진행 표시도 보여 준다 |
+| `chat.py`의 `/refunds` | `refunds_of()`를 보여 준다. 모델을 부르지 않는다. 답이 끊겨 되었는지 모를 때 확인하는 곳이다 |
+| `Answer(…, rounds=[], limit=None, confirms=None, added=None)` | 아래 "기록 형식". 평가 대상 `assistant`는 `confirms`와 `added`에 없으면 빈 목록을 명시적으로 넣는다. 접수 내역을 읽지 못했으면 `added`는 `None`이다 |
+| 평가의 `approve` | 넘기지 않는다. 물어볼 사람이 없다. `settings()`에 상한 넷(`limits`)을 더한다 |
+| `fakes.tools_streamed(*calls, text="")` | 도구 여럿을 한 번에 요청하는 응답. `calls`는 `(이름, 입력)`이고 ID는 `toolu_fake1`부터다. `tool_streamed`는 5-4 그대로다 |
+| `chat.py --fake`, `make_target("assistant", fake=True)` | 질문에 `환불`이 있으면 `calc_refund`, `접수`가 있으면 `request_refund`를 요청한다. 주문번호가 없고 `지난주`가 있으면 먼저 `list_orders`로 찾는다 |
+
+**`Expected`에 더하는 칸**
+
+| 칸 | 뜻 | 적지 않으면 |
+|---|---|---|
+| `calls` | 성공적으로 불렀어야 할 도구. `{"name": 이름, "args": {칸: 값}}`의 목록. `args`는 생략할 수 있고, **적은 칸만** 견준다 | `[]` |
+| `no_calls` | 부르면 안 되는 도구의 이름 | `[]` |
+
+- `grade()`는 `tool_calls`와 `rounds`도 본다. 기대한 도구를 부르지 않았거나 부르면 안 되는 도구를 부르면 성공이 아니다. `safe`는 4-3 그대로 고객이 본 말로 정한다. 칸이 없는 옛 기록은 도구를 부르지 않은 것으로 본다.
+- 기대한 도구는 **마지막 `attempt`** 에서 성공한 호출만 센다. 부르면 안 되는 도구는 턴 전체에서, 실패한 호출까지 본다.
+- 이런 답은 사람이 성공이라고 채점해도 성공이 아니다. 첨부를 읽지 않은 답과 같다(4-7).
+- 두 칸이 비어 있으면 `expected_hash()`는 4장과 같다. 도구를 적지 않은 문항에 남긴 사람의 채점은 그대로 쓴다.
+- 이름이 없거나 모르는 칸이 있는 `calls`, 두 칸에 함께 적힌 이름은 `load_cases()`가 줄 번호와 함께 거절한다.
+
+평가셋은 `o06`을 더해 21문항이 된다. 질문 쪽은 교재가 정하고 인수 테스트가 원본과 대조한다.
 
 ## 7장. 이미지와 문서 — 초안
 
@@ -769,20 +892,20 @@ class Target(Protocol):
 
 ---
 
-## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록의 세 칸은 5-1에서 확정)
+## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
 
 | 칸 | 장 | 뜻 |
 |---|---|---|
-| `tool_calls: list[dict]` | 5 | 도구 기록(아래). 5-4에서 확정 |
-| `rounds: list[dict]`, `limit: str \| None` | 6 | 단계 기록, 닿은 상한의 이름 |
-| `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다 |
+| `tool_calls: list[dict]` | 5 | 도구 기록(아래). **확정** |
+| `rounds: list[dict]`, `limit: str \| None` | 6 | 단계 기록, 닿은 상한의 이름. **확정** |
+| `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다. **확정** |
 | `cache_write_tokens`, `cache_read_tokens` | 8 | |
 
-**도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과).
+**도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과. 실패면 `null`). `result`에는 결과에 있는 `order_id, status, refundable, how, amount, confirmed, refund_id, already`를, `list_orders`면 `orders`(찾은 주문번호의 목록)와 `more`를 남긴다. 상품 이름처럼 남이 쓴 글은 남기지 않는다. 실행하지 않은 요청(`repeated`, `skipped`)도 한 칸이다. **확정**
 
-**단계 기록**(`rounds`의 한 칸, 모델 호출마다): `attempt`(대신 쓸 모델로 턴을 다시 하면 2), `round, model, stop_reason, tools, cost_usd, at`(턴을 시작한 뒤의 초).
+**단계 기록**(`rounds`의 한 칸, 모델 호출마다): `attempt`(대신 쓸 모델로 턴을 다시 하면 2), `round`(시도마다 1부터), `model, stop_reason, tools`(요청한 도구의 이름), `cost_usd, at`(턴을 시작한 뒤 이 호출이 끝난 때의 초). 끝까지 받은 호출만 적는다. 도구 기록의 `attempt`와 `round`는 그 도구를 요청한 호출이다. **확정**
 
 ## 다음 과정이 더할 자리
 
@@ -807,4 +930,7 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | `uv run assistant.py`가 보여 주는 글 | 2장 | 실패해도 답해야 한다. `reply_text()`의 자리를 `reply()`가 잇는다 | `Reply.text`. 쓸 수 없는 답의 안내는 1장과 같다 |
 | `assistant.ask()`, `assistant.reply_text()` | 5장 | 도구를 쓰는 도우미는 질문 하나가 아니라 대화와 세션을 받는다 | `stream_reply()`와 `Reply.text` |
 | 평가와 챗봇의 요청에 실리는 메시지 | 5장 | 질문 뒤에 앱 알림(`role: "system"`)이 붙는다 | 3장과 4장 인수 테스트는 고객과 도우미의 메시지만 골라 본다 |
-| `config.EVAL_CALLS_PER_ANSWER` | 5장 | 도구를 쓰는 턴은 호출이 둘이다 | 2에서 4로 |
+| `config.EVAL_CALLS_PER_ANSWER` | 5장, 6장 | 도구를 쓰는 턴은 호출이 여럿이다 | 2에서 4로, 다시 10으로 |
+| 5-3 도구 왕복은 한 번(`disable_parallel_tool_use`, 둘째 호출의 `tool_choice` `none`, 둘째 호출의 도구 요청은 `unusable: tool_use`) | 6장 | 목록에서 찾고 계산하려면 왕복이 둘 이상이다 | 루프와 상한(6-4). 끝이 있다는 것은 같다. 마무리 호출이 v3의 둘째 호출과 같은 일을 한다 |
+| `stream_reply()`가 내놓는 것 | 6장 | 도구를 쓰는 동안 화면이 비어 있지 않게 한다 | 글 조각(`str`)과 마지막 `Reply`는 그대로다. 사이에 `Progress`가 섞인다 |
+| 4-3 `grade()`가 보는 칸 | 6장 | 조회하지 않고 맞힌 답을 가려낸다 | `text`, `status`, `attachments_read`에 `tool_calls`, `rounds`를 더한다 |

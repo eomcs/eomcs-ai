@@ -107,7 +107,8 @@ def test_target_passes_the_login_of_the_question(api, request_for, asks_tool):
         asks_tool({"order_id": MINE})
         api.stream("답입니다.")
         answer = make_target("assistant").answer(request_for(f"{MINE} 언제 와요?", customer))
-        assert answer.tool_calls == [{"name": "get_order", "input": {"order_id": MINE}, "error": error}]
+        [call] = answer.tool_calls
+        assert (call["name"], call["input"], call["error"]) == ("get_order", {"order_id": MINE}, error)
         assert (answer.text, answer.status, answer.cost_complete) == ("답입니다.", "ok", True)
         assert (answer.input_tokens, answer.output_tokens) == (2000, 400)  # 두 호출을 모두 더한다
         assert answer.cost_usd == pytest.approx(2 * llm.cost_usd(config.MODEL, 1000, 200))
@@ -115,7 +116,7 @@ def test_target_passes_the_login_of_the_question(api, request_for, asks_tool):
 
 
 def test_answer_and_settings_have_the_new_columns():
-    assert Answer("글", "ok").tool_calls == [] and config.EVAL_CALLS_PER_ANSWER == 4
+    assert Answer("글", "ok").tool_calls == [] and config.EVAL_CALLS_PER_ANSWER >= 4
     import tools
     before = make_target("assistant").settings()["tools_hash"]
     tools.TOOLS[0]["description"] += " "

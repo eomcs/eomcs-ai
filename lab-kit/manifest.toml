@@ -20,6 +20,11 @@ file = "ch02/test_ch02_v0_notice.py"
 until = "ch05"
 why = "reply_text()가 없어지면 견줄 상대가 없다. 안내의 글은 NOTICES 하나에만 남는다"
 
+[[retired]]
+file = "ch05/test_ch05_one_round.py"
+until = "ch06"
+why = "v3는 도구를 한 번만 쓰고 끝냈다. v4는 상한 안에서 되풀이한다"
+
 # 고치면 안 되는 파일의 지문. since 장부터 대조한다. 값은 `uv run lab.py sha 파일…`로 만든다(줄바꿈 차이는 무시한다).
 
 [[fingerprint]]

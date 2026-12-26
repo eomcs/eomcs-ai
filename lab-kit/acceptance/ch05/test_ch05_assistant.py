@@ -1,4 +1,4 @@
-"""5장 인수 테스트: 도구 왕복을 한 번 하는 도우미 v3(약속 파일 5-3).
+"""5장 인수 테스트: 도구를 쓰는 도우미(약속 파일 5-3). v3에만 있는 "왕복 한 번"은 test_ch05_one_round.py에 있다.
 
 교재의 가짜 서버가 도구를 요청하게 하고, 무엇을 보냈는지와 고객이 무엇을 보는지를 본다.
 """
@@ -13,21 +13,10 @@ import config
 import llm
 import tools
 from conversation import Conversation
-from failures import OURS, TEMPORARY, UNUSABLE
+from failures import OURS, TEMPORARY
 
 MINE, OTHERS = "20261203-1188", "20261204-0911"
 QUESTION = f"{MINE} 언제 와요?"
-
-
-@pytest.fixture
-def ask(login):
-    """ask("질문", session=…) → (조각들, Reply, 대화)"""
-    def run(question=QUESTION, *, session=None, talk=None, **options):
-        talk = talk if talk is not None else Conversation(assistant.SYSTEM)
-        *pieces, reply = assistant.stream_reply(talk, question, session=session or login(), **options)
-        assert isinstance(reply, assistant.Reply) and all(isinstance(p, str) for p in pieces)
-        return pieces, reply, talk
-    return run
 
 
 def results(request: dict) -> list[dict]:
@@ -57,30 +46,10 @@ def test_one_round_trip(api, log, ask, asks_tool):
     assert [line["purpose"] for line in log()] == [f"assistant-{assistant.VERSION}"] * 2
 
 
-def test_auto_first_and_none_after_the_result(api, ask, asks_tool):
-    asks_tool({"order_id": MINE})
-    ask()
-    first, second = api.requests
-    assert first["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}
-    assert second["tool_choice"] == {"type": "none"}
-    assert first["tools"] == second["tools"] == json.loads(json.dumps(tools.TOOLS))  # 결과를 보낼 때도 정의가 있어야 한다
-
-
 def test_no_tool_no_second_call(api, ask):
     api.stream("반품은 ", "14일째까지입니다.")
     _, reply, talk = ask("반품은 며칠까지 돼요?")
     assert len(api.requests) == 1 and reply.tool_calls == () and len(reply.calls) == 1 and talk.turns == 1
-
-
-def test_second_request_for_a_tool_is_not_run(api, ask, asks_tool):
-    """왕복은 한 번뿐이다. 오류를 받은 모델이 또 부르려 해도 여기서 끝난다."""
-    asks_tool({"order_id": "1188"})
-    asks_tool({"order_id": MINE})
-    api.stream("셋째 답")
-    _, reply, talk = ask()
-    assert len(api.requests) == 2 and len(reply.tool_calls) == 1
-    assert (reply.source, reply.text, reply.failure) == ("notice", assistant.NOTICES[UNUSABLE], "unusable: tool_use")
-    assert talk.messages == []
 
 
 def test_cut_off_tool_request_is_not_run(api, ask, asks_tool):
@@ -119,7 +88,7 @@ def test_error_result_goes_back_to_the_model(api, ask, asks_tool, login):
     asks_tool({"order_id": MINE})
     api.stream("로그인해 ", "주시겠어요?")
     _, reply, _ = ask(session=login(None))
-    assert results(api.requests[1])[0]["is_error"] is True and api.requests[1]["tool_choice"] == {"type": "none"}
+    assert results(api.requests[1])[0]["is_error"] is True
     assert (reply.text, reply.source, reply.tool_calls[0]["error"]) == ("로그인해 주시겠어요?", "model", "login")
 
 
@@ -207,7 +176,7 @@ def test_stop_during_the_second_answer(api, ask, asks_tool, login):
     api.stream(*["준비 "] * 50, gap=0.01)
     heard, talk = [], Conversation(assistant.SYSTEM)
     items = assistant.stream_reply(talk, QUESTION, session=login(), on_call=heard.append)
-    shown = next(items)
+    shown = next(item for item in items if isinstance(item, str))
     items.close()
     assert [call and call.status for call in heard] == ["tool_use", None]
     assert talk.turns == 1 and talk.messages[-1]["content"] == [{"type": "text", "text": shown}]
