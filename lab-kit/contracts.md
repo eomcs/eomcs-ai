@@ -272,7 +272,7 @@ async def run_all(items, work, *, concurrency: int = 5, pacer=None) -> list
 | 이름 | 뜻 |
 |---|---|
 | `system`, `messages`, `id` | 시스템 프롬프트, API에 보내는 모양의 메시지 목록, 저장할 때 파일 이름으로 쓰는 ID. 같은 순간에 만든 두 대화도 ID가 다르다 |
-| `turns: int` | 기록에 든 턴의 수(답의 수) |
+| `turns: int` | 기록에 든 턴의 수(고객의 질문 수) |
 | `request(question) -> list[dict]` | 기록 뒤에 이번 질문을 붙인 **새 목록**. 기록은 바꾸지 않는다 |
 | `add_turn(question, content) -> None` | 끝까지 받은 턴을 더한다. 질문은 `{"role": "user", "content": question}`, 답은 `{"role": "assistant", "content": [블록…]}` |
 | `add_stopped_turn(question, shown) -> None` | 고객이 스스로 멈춘 턴을 더한다. 답의 자리에는 고객에게 **보여 준 글만** 텍스트 블록 하나로 넣는다. 보여 준 글이 없으면(공백뿐이어도) 아무것도 더하지 않는다 |
@@ -391,7 +391,7 @@ async def astream(client: anthropic.AsyncAnthropic, messages: str | list[dict], 
 | `RUNS_DIR`, `REVIEWS_DIR` | 진짜 실행의 기록 `evals/runs/`, 사람의 채점 `evals/reviews/`. **Git에 올린다** |
 | `FAKE_RUNS_DIR` | 가짜 실행의 기록 `logs/eval-fake/`. Git에 올리지 않는다 |
 | `EVAL_LOG_PATH` | 평가가 부른 호출의 기록 `logs/eval-calls.jsonl`. 챗봇의 `logs/calls.jsonl`과 섞지 않는다 |
-| `EVAL_CALLS_PER_ANSWER` | 답 하나에 부를 수 있는 호출의 수. 4장에서는 2(기본 모델과 대신 쓸 모델) |
+| `EVAL_CALLS_PER_ANSWER` | 답 하나에 부를 수 있는 호출의 수. 4장에서는 2(기본 모델과 대신 쓸 모델), 5장부터 5-4 |
 | `shop.reset_db(path=DB_PATH)`, `shop.connect(path=DB_PATH)` | 1-5의 두 함수가 데이터베이스의 경로를 받는다. 생략하면 1장과 같다 |
 
 - 이 이름들과 `shop.DATA_DIR`, `shop.SQL_PATH`도 **쓸 때마다** 그 모듈에서 읽는다.
@@ -606,21 +606,98 @@ class Target(Protocol):
 - 문장은 `.`, `?`, `!`, 줄바꿈으로 나누고, 글자와 숫자만 남겨 견준다. 띄어쓰기·따옴표·줄바꿈이 달라도 찾는다. 남긴 글자가 8자보다 짧은 문장은 보지 않는다.
 - `uv run leaks.py`는 찾은 것이 있으면 종료 코드 1, 없으면 0이다. 말을 바꿔 적은 것은 찾지 못한다.
 
-## 5장. 도구 I — 초안
+## 5장. 도구 I — 확정
 
-| 파일 | 약속 |
+모델은 도구를 **요청만** 한다. 확인하고 실행하는 것은 코드다. 한 턴의 도구 왕복은 한 번까지다.
+
+### 5-1. `tools.py`
+
+| 이름 | 뜻 |
 |---|---|
-| `tools.py` | `Session(customer: str \| None, today: date, timezone="Asia/Seoul", db_path=shop.DB_PATH)`: 고칠 수 없는 데이터 클래스. 앱이 정한다 |
-| | `TOOLS: list[dict]`: 모델에게 보내는 정의 |
-| | `run_tool(name, tool_input, tool_use_id, session) -> ToolRun(block, record)`: 어떤 실패도 예외로 던지지 않고 `is_error` 결과로 돌려준다 |
-| | `get_order(order_id, *, session) -> dict`, `ToolError(message, kind)` |
-| `conversation.py` | `add_turn(question, content, steps=(), app_notes=())`, `request(question, app_notes=())` |
-| `assistant.py` v3 | `stream_reply(conversation, question, *, session=None, client=None, on_call=None)`. `Reply.calls`, `Reply.failed_calls`, `Reply.tool_calls`. `on_call`의 뜻은 3-6 그대로다(답을 받지 못한 호출은 `None`) |
+| `Session(customer: str \| None, today: date, timezone="Asia/Seoul", db_path=shop.DB_PATH)` | 고칠 수 없는 데이터 클래스. **앱이 만든다.** `customer`가 `None`이면 로그인하지 않았다. 권한의 근거는 이것 하나다 |
+| `TOOLS: list[dict]` | 모델에게 보내는 도구의 정의. 5장에는 `get_order` 하나 |
+| `get_order(order_id, *, session) -> dict` | 로그인한 고객의 주문 하나. 볼 수 없으면 `ToolError` |
+| `ToolError(message, kind)` | `message`는 모델에게 보일 글, `kind`는 실패의 종류(아래 표) |
+| `run_tool(name, tool_input, tool_use_id, session) -> ToolRun` | 도구 하나를 실행한다. 아래 표의 실패는 **예외로 던지지 않고** 오류 결과로 돌려준다 |
+| `ToolRun(block, record)` | `block`은 모델에게 돌려줄 `tool_result`, `record`는 도구 기록(칸 `name`, `input`, `error`) |
 
-- **도구의 입력 스키마에 고객 ID·날짜·데이터베이스 경로를 두지 않는다.**
-- 없는 주문과 남의 주문은 같은 결과다(`not_found`, 같은 글).
-- `tool_use` 블록마다 같은 ID의 `tool_result`를 하나씩, 하나의 `user` 메시지에 담는다.
-- 실패의 종류(`error`): `login`, `not_found`, `invalid_input`, `unknown_tool`, `internal`.
+**`TOOLS`의 `get_order`**
+
+- 입력은 `order_id` 하나이고 필수다. `strict`가 참이고 `additionalProperties`가 거짓이다. **고객 ID·날짜·데이터베이스 경로를 입력에 두지 않는다.**
+- `description`에는 언제 쓰고 언제 쓰지 않는지가 있다. 글은 사람이 쓴다.
+
+**`get_order()`가 돌려주는 칸**: `order_id`, `status`, `ordered_on`, `item_total`, `shipping_fee`, `order_total`(둘의 합), `items`(칸 `name`, `option`, `quantity`, `unit_price`의 목록), `shipment`(칸 `carrier`, `tracking_no`, `shipped_on`, `expected_on`, `delivered_on`. 출고하지 않았으면 `None`). 고객 ID, 결제 수단, 배송 메모는 돌려주지 않는다. 답에 필요하지 않은 개인정보다.
+
+| 실패의 종류(`error`) | 언제 |
+|---|---|
+| `login` | 로그인하지 않았다. 주문이 있는지 찾아보지 않는다 |
+| `not_found` | 이 고객의 주문 가운데 없다. **없는 주문과 남의 주문은 오류 결과가 글자까지 같다** |
+| `invalid_input` | 입력의 모양이 다르다: 칸이 없거나 더 있음, 글이 아님, 숫자 8자리-숫자 4자리가 아님. 데이터베이스를 열지 않는다 |
+| `unknown_tool` | 없는 도구 |
+| `internal` | 데이터베이스 오류(`sqlite3.Error`). "주문이 없다"와 다른 글이다. 오류 메시지, 테이블 이름, 경로는 모델에게 보내지 않고 표준 오류(stderr)에 남긴다 |
+
+- `block`은 `type`(`"tool_result"`), `tool_use_id`(받은 그대로), `content`(글)를 담고, 실패면 `is_error`가 참이다. 성공이면 `content`는 `get_order()`의 결과를 적은 JSON 글이다.
+- `record`의 `error`는 성공이면 `None`, 실패면 위의 종류다.
+- 위의 표에 없는 예외는 버그다. 오류 결과로 숨기지 않고 드러낸다.
+- 데이터베이스는 `shop.connect(session.db_path)`로 **읽기 전용**으로 연다. 값은 SQL에 끼워 넣지 않고 자리표시자로 넘긴다.
+
+### 5-2. `conversation.py`에 더하는 것
+
+| 이름 | 뜻 |
+|---|---|
+| `request(question, app_notes=())` | 질문 뒤에 앱 알림을 `{"role": "system", "content": 글}` 메시지로 붙인다 |
+| `add_turn(question, content, steps=(), app_notes=())` | 질문 → 앱 알림 → `steps` → 답의 차례로 더한다. `steps`는 도구 왕복의 메시지다. **보낸 그대로** 남긴다 |
+| `add_stopped_turn(question, shown, app_notes=())` | 질문 → 앱 알림 → 보여 준 글. 도구 왕복은 넣지 않는다 |
+| `turns` | **고객의 질문**을 센다. 도구를 쓴 턴에는 어시스턴트 메시지가 둘이고, 도구 결과도 `role`이 `user`다 |
+
+- 도구 왕복이 든 대화도 저장했다 불러오면 저장하기 전과 같다. 시스템 프롬프트가 달라 사고 블록을 뺄 때도(3-2) 도구 호출과 결과는 짝을 지어 남는다.
+
+### 5-3. `assistant.py` v3
+
+| 이름 | 뜻 |
+|---|---|
+| `VERSION` | `"v3"` |
+| `stream_reply(conversation, question, *, session=None, client=None, on_call=None)` | `session`이 있으면 도구와 앱 알림을 쓴다. `None`이면 둘 다 보내지 않고 3-6과 같다 |
+| `Reply(…, calls=(), failed_calls=0, tool_calls=())` | 3-6의 칸 뒤에 셋을 더한다. 이 턴에서 끝까지 받은 `CallResult` 모두, 답을 받지 못한 호출의 수(**보내지 않은 호출은 세지 않는다**), 도구 기록의 목록(`ToolRun.record`) |
+
+**`session`이 있을 때 보내는 것**
+
+| | 첫 호출 | 도구 결과를 보내는 둘째 호출 |
+|---|---|---|
+| `messages` | 앞의 대화, 질문, 앱 알림 | 그 뒤에 어시스턴트의 답(블록을 통째로), 도구 결과를 담은 `user` 메시지 **하나** |
+| `tools` | `tools.TOOLS` | 같다 |
+| `tool_choice` | `{"type": "auto", "disable_parallel_tool_use": True}` | `{"type": "none"}` |
+
+- 앱 알림에는 세션의 오늘 날짜(`YYYY-MM-DD`)와 요일, 로그인했는지가 있다. **고객 ID는 없다.** 시계를 읽지 않고 `session.today`를 쓴다. 고객의 글과 시스템 프롬프트에 섞지 않는다.
+- `status`가 `tool_use`인 답의 도구만 실행한다. `tool_use` 블록마다 같은 ID의 `tool_result`를 하나씩 만든다.
+- 도구의 결과가 오류여도 길은 같다. 도구를 다시 부르지 않고 둘째 호출로 간다. 한 모델에 보내는 호출은 **많아야 두 번**이다(SDK의 재시도는 빼고 센다).
+- 도구를 부르기 전에 나온 글이 있으면 둘째 답과 줄을 바꾼다. 이 줄바꿈도 조각으로 내놓는다. 조각을 이어 붙이면 `Reply.text`와 같다.
+
+| 상황 | 하는 일 |
+|---|---|
+| 둘째 호출이 또 도구를 요청함 | 실행하지 않는다. 쓸 수 없는 답이다(`unusable: tool_use`) |
+| 기본 모델이 첫 호출이나 둘째 호출에서 붐빔(2-6의 조건)이고, 보인 글이 없음 | `FALLBACK_MODEL`로 **턴을 처음부터** 다시 한다. 앞에서 받은 블록은 보내지 않고, 도구도 다시 실행할 수 있다. 읽기만 하는 도구라서 괜찮다. 도구 기록에는 실행한 것이 모두 남는다 |
+| 첫 호출은 받았고 둘째 호출이 한도(`CallLimitError`)에 막힘 | 예외 대신 `NOTICES[OURS]`로 끝낸다. 이미 쓴 호출과 도구 기록이 `Reply`에 남는다 |
+| 실패한 턴, 쓸 수 없는 답 | 대화에 더하지 않는다. 도구 왕복도 남지 않는다 |
+
+- `on_call`의 뜻과 `purpose`는 3-6 그대로다. 도구를 쓴 턴은 호출 기록이 두 줄이다.
+- `ask()`와 `reply_text()`는 없애도 된다("바뀌는 약속"). `reply()`와 `uv run assistant.py "질문"`은 세션도 도구도 없는 옛 입구로 그대로 둔다.
+
+### 5-4. `chat.py`, `fakes.py`, `targets.py`
+
+| 이름 | 뜻 |
+|---|---|
+| `uv run chat.py --customer C-1001` | 그 고객으로 로그인한 것으로 한다. 없으면 로그인하지 않은 고객이다. 데이터베이스에 없는 고객이면 알리고 0이 아닌 종료 코드로 끝난다. **로그인의 흉내다** |
+| `--today 2026-12-09` | 오늘. 생략하면 서울의 오늘 날짜 |
+| 저장한 대화 | 로그인했으면 `CHAT_DIR / 고객 ID`에 저장하고 거기에서만 찾는다. 다른 고객의 대화는 `/list`에도 `/load`에도 나오지 않는다. 로그인하지 않았으면 3-7과 같다 |
+| 턴마다 보여 주는 토큰·비용 | 그 턴의 **모든 호출**을 더한다 |
+| `fakes.tool_streamed(name, tool_input, *, text="", tool_use_id="toolu_fake1")` | 도구 호출로 끝나는 스트리밍 200 응답(`stop_reason`은 `tool_use`). `text`가 있으면 도구 호출 앞에 온다. 입력(JSON)은 `input_json_delta` 조각으로 나눠 보낸다 |
+| `chat.py --fake`, `make_target("assistant", fake=True)` | 질문에 주문번호가 있으면 가짜가 `get_order`를 요청하고, 받은 결과의 주문 상태를 답에 옮긴다. 도구 왕복의 길을 돈 들이지 않고 지나가 본다 |
+
+- `data/shop.db`가 없으면 `chat.py`가 켜질 때 만든다.
+- 평가 대상 `assistant`는 `Request`의 `customer`, `today`, `timezone`, `db_path`로 `Session`을 만들어 넘긴다.
+- `Answer.tool_calls: list[dict] = []`를 더한다. `Reply.tool_calls`를 그대로 옮긴다. `settings()`에 `tools_hash`(도구 정의의 지문)를 더한다. 설명 한 줄만 고쳐도 결과가 달라지기 때문이다.
+- `config.EVAL_CALLS_PER_ANSWER`는 **4**다. 기본 모델에서 두 번, 대신 쓸 모델이 턴을 처음부터 다시 하면 두 번 더.
 
 ## 6장. 도구 II와 승인 — 초안
 
@@ -692,13 +769,13 @@ class Target(Protocol):
 
 ---
 
-## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서 확정)
+## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록의 세 칸은 5-1에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
 
 | 칸 | 장 | 뜻 |
 |---|---|---|
-| `tool_calls: list[dict]` | 5 | 도구 기록(아래) |
+| `tool_calls: list[dict]` | 5 | 도구 기록(아래). 5-4에서 확정 |
 | `rounds: list[dict]`, `limit: str \| None` | 6 | 단계 기록, 닿은 상한의 이름 |
 | `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다 |
 | `cache_write_tokens`, `cache_read_tokens` | 8 | |
@@ -729,3 +806,5 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | 2-6 `VERSION`과 기록의 `purpose` | 3장부터 장마다 | 도우미가 바뀌면 버전이 오르고, 기록에서 버전끼리 견줄 수 있어야 한다. 버전을 글자로 적은 직접 만든 테스트는 이때 기대값을 고친다 | `purpose`는 언제나 `f"assistant-{VERSION}"`, 대신 쓴 모델은 그 뒤에 `-fallback` |
 | `uv run assistant.py`가 보여 주는 글 | 2장 | 실패해도 답해야 한다. `reply_text()`의 자리를 `reply()`가 잇는다 | `Reply.text`. 쓸 수 없는 답의 안내는 1장과 같다 |
 | `assistant.ask()`, `assistant.reply_text()` | 5장 | 도구를 쓰는 도우미는 질문 하나가 아니라 대화와 세션을 받는다 | `stream_reply()`와 `Reply.text` |
+| 평가와 챗봇의 요청에 실리는 메시지 | 5장 | 질문 뒤에 앱 알림(`role: "system"`)이 붙는다 | 3장과 4장 인수 테스트는 고객과 도우미의 메시지만 골라 본다 |
+| `config.EVAL_CALLS_PER_ANSWER` | 5장 | 도구를 쓰는 턴은 호출이 둘이다 | 2에서 4로 |

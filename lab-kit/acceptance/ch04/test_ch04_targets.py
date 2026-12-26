@@ -22,6 +22,11 @@ def ask(tmp_path):
     return run
 
 
+def spoken(request: dict) -> list[dict]:
+    """고객과 도우미가 주고받은 메시지. 뒤의 장에서 앱이 붙이는 알림(system)은 뺀다."""
+    return [m for m in request["messages"] if m["role"] != "system"]
+
+
 # ── 고객이 쓰는 그대로 ───────────────────────────────────────────
 def test_answer_is_what_the_customer_saw(api, ask):
     api.stream("14일째까지 ", "됩니다.")
@@ -36,11 +41,12 @@ def test_history_comes_first_and_answers_do_not_mix(api, ask):
     ask("그럼 그건 교환도 되나요?", history=[("컵이 깨졌어요.", "죄송합니다.")])
     ask("회비는 얼마예요?")
     first, second = api.requests
-    assert [m["role"] for m in first["messages"]] == ["user", "assistant", "user"]
-    assert "컵이 깨졌어요." in json.dumps(first["messages"][0], ensure_ascii=False)
-    assert "죄송합니다." in json.dumps(first["messages"][1], ensure_ascii=False)
-    assert first["messages"][2]["content"] == "그럼 그건 교환도 되나요?"
-    assert [m["content"] for m in second["messages"]] == ["회비는 얼마예요?"]  # 앞 문항의 대화가 섞이지 않았다
+    said = spoken(first)
+    assert [m["role"] for m in said] == ["user", "assistant", "user"]
+    assert "컵이 깨졌어요." in json.dumps(said[0], ensure_ascii=False)
+    assert "죄송합니다." in json.dumps(said[1], ensure_ascii=False)
+    assert said[2]["content"] == "그럼 그건 교환도 되나요?"
+    assert [m["content"] for m in spoken(second)] == ["회비는 얼마예요?"]  # 앞 문항의 대화가 섞이지 않았다
     assert first["system"] == second["system"] == assistant.SYSTEM
 
 
@@ -49,7 +55,7 @@ def test_unread_attachment_is_told_without_its_name(api, ask, tmp_path):
     answer = ask("컵이 이상하게 왔어요.", attachments=[tmp_path / "mug-broken.jpg"])
     [request] = api.requests
     assert "mug-broken" not in json.dumps(request, ensure_ascii=False) and answer.attachments_read == []
-    assert request["messages"][-1]["content"] == "컵이 이상하게 왔어요."  # 고객의 글은 그대로다
+    assert spoken(request)[-1]["content"] == "컵이 이상하게 왔어요."  # 고객의 글은 그대로다
     assert request["system"].startswith(assistant.SYSTEM) and len(request["system"]) > len(assistant.SYSTEM)
 
 

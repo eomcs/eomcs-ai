@@ -46,10 +46,15 @@ def chat(run_python):
     return run
 
 
+def spoken(request: dict) -> list[dict]:
+    """고객과 도우미가 주고받은 메시지. 뒤의 장에서 앱이 붙이는 알림(system)은 뺀다."""
+    return [m for m in request["messages"] if m["role"] != "system"]
+
+
 def contents(request: dict) -> list:
-    """요청에 실린 메시지의 글."""
+    """요청에 실린 고객과 도우미의 글."""
     return [m["content"] if isinstance(m["content"], str)
-            else "".join(b.get("text", "") for b in m["content"]) for m in request["messages"]]
+            else "".join(b.get("text", "") for b in m["content"]) for m in spoken(request)]
 
 
 def unknowns(screen: str) -> list[int]:
@@ -94,7 +99,7 @@ def test_save_quit_and_load(api, chat, tmp_path):
     api.stream("김하늘 님입니다.")
     screen = chat("/list", "끊길 질문", f"/load {path.stem}", "제 이름이 뭐죠?")
     assert path.stem in screen
-    sent = api.requests[2]["messages"]
+    sent = spoken(api.requests[2])
     assert contents(api.requests[2]) == ["제 이름은 김하늘이에요.", "기억해 두겠습니다.", "제 이름이 뭐죠?"]
     assert sent[1]["content"][0].get("signature") == "sig_fake", "글만 저장했다. 블록을 통째로 저장한다"
     assert "김하늘 님입니다." in screen and unknown_calls(screen.split("김하늘 님입니다.")[1]) == 1, screen
@@ -102,7 +107,7 @@ def test_save_quit_and_load(api, chat, tmp_path):
 
 def test_load_of_a_missing_name_keeps_the_conversation(api, chat):
     chat("첫 질문", "/load 없는-대화", "둘째 질문")
-    assert len(api.requests[1]["messages"]) == 3
+    assert len(spoken(api.requests[1])) == 3
 
 
 def test_ctrl_c_stops_only_the_answer(api, chat, tmp_path):

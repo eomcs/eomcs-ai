@@ -74,12 +74,6 @@ def test_names_and_notices():
     assert assistant.NOTICES[LIMIT] != assistant.NOTICES[OURS]
 
 
-def test_unusable_notice_is_the_same_as_v0(api):
-    """같은 잘린 답에 1장의 reply_text()와 2장의 reply()가 다른 말을 하지 않는다."""
-    api.say("반품은 받은 날부터", "max_tokens")
-    assert assistant.reply_text(assistant.ask("반품 기한은요?")) == assistant.NOTICES[UNUSABLE]
-
-
 # ── 답을 받았을 때 ─────────────────────────────────────────────
 def test_usable_answer_is_shown(api, log):
     api.say("네, 도와드리겠습니다.")

@@ -121,6 +121,9 @@ class FakeAPI:
                 empty = {"type": "thinking", "thinking": "", "signature": ""}
                 deltas = [{"type": "thinking_delta", "thinking": block["thinking"]},
                           {"type": "signature_delta", "signature": block["signature"]}]
+            elif block["type"] == "tool_use":  # 입력은 빈 {}로 시작하고, JSON 글이 조각으로 온다
+                empty, raw = block | {"input": {}}, json.dumps(block["input"], ensure_ascii=False)
+                deltas = [{"type": "input_json_delta", "partial_json": raw[i:i + 7]} for i in range(0, len(raw), 7)]
             else:
                 empty, deltas = block, []
             events.append({"type": "content_block_start", "index": index, "content_block": empty})
