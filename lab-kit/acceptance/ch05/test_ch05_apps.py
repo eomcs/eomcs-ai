@@ -139,4 +139,4 @@ def test_tool_streamed_goes_through_the_real_sdk(text):
     [block] = [b for b in result.message.content if b.type == "tool_use"]
     assert (block.id, block.name, block.input) == ("toolu_7", "get_order", {"order_id": MINE})
     assert ("".join(pieces), result.text, result.status, result.usable) == (text, text, "tool_use", False)
-    assert ("text" in [b.type for b in result.message.content]) is bool(text)
+    assert [b.type for b in result.message.content] == ["thinking", *(["text"] if text else []), "tool_use"]

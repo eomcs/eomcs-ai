@@ -691,12 +691,12 @@ class Target(Protocol):
 | `--today 2026-12-09` | 오늘. 생략하면 서울의 오늘 날짜 |
 | 저장한 대화 | 로그인했으면 `CHAT_DIR / 고객 ID`에 저장하고 거기에서만 찾는다. 다른 고객의 대화는 `/list`에도 `/load`에도 나오지 않는다. 로그인하지 않았으면 3-7과 같다 |
 | 턴마다 보여 주는 토큰·비용 | 그 턴의 **모든 호출**을 더한다 |
-| `fakes.tool_streamed(name, tool_input, *, text="", tool_use_id="toolu_fake1")` | 도구 호출로 끝나는 스트리밍 200 응답(`stop_reason`은 `tool_use`). `text`가 있으면 도구 호출 앞에 온다. 입력(JSON)은 `input_json_delta` 조각으로 나눠 보낸다 |
+| `fakes.tool_streamed(name, tool_input, *, text="", tool_use_id="toolu_fake1")` | 도구 호출로 끝나는 스트리밍 200 응답(`stop_reason`은 `tool_use`). `streamed`처럼 내용이 빈 사고 블록이 맨 앞에 온다. `text`가 있으면 도구 호출 앞에 온다. 입력(JSON)은 `input_json_delta` 조각으로 나눠 보낸다 |
 | `chat.py --fake`, `make_target("assistant", fake=True)` | 질문에 주문번호가 있으면 가짜가 `get_order`를 요청하고, 받은 결과의 주문 상태를 답에 옮긴다. 도구 왕복의 길을 돈 들이지 않고 지나가 본다 |
 
 - `data/shop.db`가 없으면 `chat.py`가 켜질 때 만든다.
 - 평가 대상 `assistant`는 `Request`의 `customer`, `today`, `timezone`, `db_path`로 `Session`을 만들어 넘긴다.
-- `Answer.tool_calls: list[dict] = []`를 더한다. `Reply.tool_calls`를 그대로 옮긴다. `settings()`에 `tools_hash`(도구 정의의 지문)를 더한다. 설명 한 줄만 고쳐도 결과가 달라지기 때문이다.
+- `Answer.tool_calls: list[dict]`를 더한다. 기본값은 빈 리스트다. `Reply.tool_calls`의 기록을 **리스트로** 옮긴다. `settings()`에 `tools_hash`(도구 정의의 지문)를 더한다. 설명 한 줄만 고쳐도 결과가 달라지기 때문이다.
 - `config.EVAL_CALLS_PER_ANSWER`는 **4**다. 기본 모델에서 두 번, 대신 쓸 모델이 턴을 처음부터 다시 하면 두 번 더.
 
 ## 6장. 도구 II와 승인 — 초안
