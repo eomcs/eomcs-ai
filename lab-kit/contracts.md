@@ -965,18 +965,97 @@ class Target(Protocol):
 
 `status`는 `ok`, 끝까지 받지 못한 `truncated`·`refused`·`empty`, 양식과 다른 `invalid`, API 오류 `error`, **보내지 않은** `skipped`다. `evals/receipts/`에 기록이 생긴 것도 4-6의 `dirty`로 치지 않는다.
 
-## 8장. 비용과 속도 — 초안
+## 8장. 비용과 속도 — 확정
 
-| 파일 | 약속 |
+규정집을 통째로 넣은 도우미가 v6다. **다음 두 과정의 비교 기준으로 얼린다.** 결과나 비용을 바꾸는 것은 코드가 아니라 설정으로 바꿔 잰다.
+
+### 8-1. `config.py`에 더하는 것
+
+| 이름 | 기본값 | 환경 변수 | 뜻 |
+|---|---|---|---|
+| `PRICES[모델]["cache_read"]` | Haiku 5.5는 0.1, Sonnet 5.5는 0.05 | | 캐시에서 읽은 토큰의 값. 입력 단가에 **곱하는** 수 |
+| `PRICES[모델]["long"]` | Haiku 5.5만 `{"over": 100_000, "input": 0.50, "output": 2.50}` | | 입력 전체가 `over`를 **넘으면** 요청 전체에 이 단가를 쓴다. 이 칸이 없는 모델도 있다 |
+| `CACHE_WRITE` | 1.25 | | 캐시에 쓴 토큰의 값(5분 보관). 입력 단가에 곱한다 |
+| `HANDBOOK` | `"all"` | `LAB_HANDBOOK` | 넣을 규정 문서. `all`, `none`, `D1,D2`처럼 고른 문서 |
+| `CACHE` | 켬 | `LAB_CACHE` | `0`이면 끈다 |
+| `EFFORT` | `"low"` | `LAB_EFFORT` | 도우미의 `output_config.effort` |
+| `MAX_TOKENS` | 1장의 값 | `LAB_MAX_TOKENS` | 1-1의 것을 환경 변수로도 바꾼다 |
+| `MAX_QUESTION_CHARS` | 2,000 | | 질문 하나의 글자 수 |
+| `MAX_QUESTIONS_PER_DAY` | 50 | `LAB_MAX_QUESTIONS_PER_DAY` | 고객 한 명이 하루에 물을 수 있는 횟수 |
+| `DAILY_BUDGET_KRW` | 5,000 | `LAB_DAILY_BUDGET_KRW` | 모든 고객을 더한 하루 예산(원) |
+
+`CACHE`, `EFFORT`, 한도 셋은 쓸 때마다 `config`에서 읽는다. `PRICES`에 `cache_read`가 없는 모델은 캐시를 읽은 값을 입력 단가 그대로 센다(싸게 어림하지 않는다).
+
+### 8-2. 비용과 기록: `llm.py`
+
+`cost_usd(model, input_tokens, output_tokens, *, cache_write=0, cache_read=0) -> float`. 여기의 `input_tokens`는 **캐시와 상관없는** 입력, 곧 API가 준 `usage.input_tokens`다. 세 가지 입력을 더한 값으로 `long`을 정한다.
+
+| 이름 | 뜻 |
 |---|---|
-| `config.py` | `PRICES[모델]`에 `cache_read`(입력 단가에 곱하는 값)와 선택 칸 `long`. `HANDBOOK`, `CACHE`, `CACHE_TTL`, `EFFORT`는 환경 변수 `LAB_…`로 바꾼다. `MAX_QUESTION_CHARS`, `MAX_QUESTIONS_PER_DAY`, `DAILY_BUDGET_KRW` |
-| `llm.py` | `cost_usd(…, *, cache_write=0, cache_write_1h=0, cache_read=0, batch=False)`. `CallResult.cache_write_tokens`, `cache_read_tokens`. 이때부터 `input_tokens`는 캐시에 쓰고 읽은 것까지 더한 입력 전체다 |
-| | `submit_batch(requests: dict, …) -> str`, `collect_batch(batch_id) -> BatchOutcome \| None` |
-| `handbook.py` | `TEXT`(규정집), `DOC_IDS`, `SHA`(규정집의 판) |
-| `limits.py` | `Gate`: `check(customer, question, today) -> str \| None`(막으면 보여 줄 말), `record(customer, krw, *, complete)` |
-| `assistant.py` | v6. **다음 두 과정의 비교 기준으로 얼린다** |
+| `CallResult.cache_write_tokens`, `cache_read_tokens` | 캐시에 쓴 토큰, 캐시에서 읽은 토큰. 응답에 없으면 0 |
+| `CallResult.input_tokens` | 이제부터 **입력 전체**다. 캐시와 상관없는 입력 + 쓴 것 + 읽은 것 |
+| `call()`, `acall()`, `stream()`, `astream()`의 `system` | 글이나 블록의 목록. 받은 그대로 보낸다 |
 
-긴 시스템 글은 호출 기록에 길이와 지문만 남긴다.
+호출 기록(1-4)이 이렇게 달라진다.
+
+- 칸 `cache_write_tokens`, `cache_read_tokens`를 더한다. 끝까지 받지 못한 줄에서는 아는 값(`message_start`에 있다), 모르면 `null`. `input_tokens`는 여기서도 입력 전체다. `usage`는 API가 준 그대로다.
+- `system`의 글이 2,000자를 넘으면 `{"chars": 글자 수, "sha256": 지문}`만 남긴다. 블록의 목록이면 블록마다 `text`를 그렇게 바꾼다. 보내는 요청은 바뀌지 않는다.
+
+### 8-3. `handbook.py`
+
+모듈을 불러올 때 `config.HANDBOOK`으로 정한다. 없는 문서를 고르면 `ValueError`다.
+
+| 이름 | 뜻 |
+|---|---|
+| `DOC_IDS: list[str]` | 넣은 문서의 번호. 고른 차례가 아니라 **번호의 차례** |
+| `TEXT: str` | 문서를 그 차례로 이은 글. 문서의 머리말(상태, 대상)까지 고치지 않고 넣는다. 부를 때마다 같은 글이다 |
+| `SHA: str \| None` | `TEXT`의 지문. 문서가 없으면 `TEXT`는 빈 글, `SHA`는 `None` |
+
+### 8-4. `assistant.py` v6
+
+`VERSION`은 `"v6"`다. `stream_reply()`의 서명은 7-5와 같다. `SYSTEM`은 여전히 **글**이고, 7장까지의 규칙에 규정집을 읽는 규칙과 `handbook.TEXT`를 더한 것이다. `LAB_HANDBOOK=none`이면 7장의 `SYSTEM`과 같다.
+
+| 무엇 | 약속 |
+|---|---|
+| 캐시를 켰을 때의 상담 요청 | `system`은 블록의 목록이고 이어 붙이면 `conversation.system`과 같다. **마지막 블록에** `"cache_control": {"type": "ephemeral"}`. 요청의 맨 위에도 같은 `cache_control`을 둔다(대화의 끝을 저절로 캐시한다) |
+| 캐시를 껐을 때 | `cache_control`이 어디에도 없다. `system`은 글이다 |
+| 앞부분 | `tools`와 `system`은 고객, 날짜, 질문, 몇 번째 호출인가와 상관없이 **바이트까지 같다.** 날짜와 첨부 알림은 메시지에 둔다 |
+| 대화 기록 | `cache_control`을 남기지 않는다. 보낼 때만 붙인다 |
+| 바꾸지 않는 것 | 사진 읽기(`receipts.read()`)와 `reply()`의 요청 |
+
+`LAB_HANDBOOK=none LAB_CACHE=0`이면 7장과 같은 요청이다(`purpose`는 다르다).
+
+### 8-5. `limits.py`
+
+한 고객이나 버그 하나가 하루 예산을 다 쓰지 못하게, 모델을 부르기 **전에** 막는다.
+
+| 이름 | 뜻 |
+|---|---|
+| `Gate(folder: Path \| None)` | 센 것을 `folder`에 남긴다. 프로그램을 다시 켜도 이어 센다. 폴더가 없으면 만든다. `None`이면 메모리에만 센다 |
+| `check(customer, question, today) -> str \| None` | 막으면 고객에게 보여 줄 말, 아니면 `None`. 세지 않는다. 예산이 얼마인지는 말하지 않는다 |
+| `record(customer, krw, today, *, complete)` | 답한 질문 하나를 센다. 비용을 모두 알지 못하면(`complete=False`) `krw`와 `config.TURN_BUDGET_KRW` 가운데 큰 값으로 센다 |
+
+| 막는 때 | |
+|---|---|
+| 질문이 `MAX_QUESTION_CHARS`보다 길다 | 그 질문만 |
+| 그 고객이 그날 물은 것이 `MAX_QUESTIONS_PER_DAY`에 닿았다 | 그 고객만. 로그인하지 않은 고객(`None`)은 모두 한 명으로 센다 |
+| 그날 쓴 비용이 `DAILY_BUDGET_KRW`에 닿았다 | 모두 |
+
+날짜가 바뀌면 0부터 센다. 막힌 질문은 세지 않는다. 예산에 닿기 직전의 턴 하나와 동시에 진행하는 턴은 예산을 넘길 수 있다.
+
+### 8-6. 화면, 평가, 가짜
+
+| 이름 | 뜻 |
+|---|---|
+| `chat.py` | 보내기 전에 `Gate.check()`를 부른다. 막히면 그 말을 보여 주고 모델을 부르지 않는다. 대화와 붙여 둔 첨부는 그대로다. 멈춘 턴과 안내로 끝난 턴도 센다. 날짜는 `--today`가 아니라 **진짜 오늘**(서울)이다 |
+| 센 것을 두는 곳 | `config.LOG_PATH`와 같은 폴더의 `usage/`. `--fake`는 메모리에만 센다 |
+| 비용 줄 | `캐시 읽기`와 그 토큰 수를 더한다 |
+| `Answer(…, cache_write_tokens=None, cache_read_tokens=None)` | 확인한 호출만 더한 값 |
+| `settings()` | `handbook`(`{"docs": […], "sha": …}`)과 `cache`(참, 거짓)를 더한다. `output_config`와 `max_tokens`는 바꾼 값이 그대로 나온다 |
+| `runner.py --label 이름` | 실행 ID의 끝에 `-이름`을 붙이고 `meta`의 `label`에 적는다. 영문 소문자·숫자·`-`만 받는다. 아니면 묻지 않고 끝난다. `run_eval(…, label="")` |
+| `score.py` | 표에 `캐시 읽기`(입력 가운데 캐시에서 읽은 비율)를 더한다. 칸이 없는 옛 기록은 `-` |
+| 평가 | `Gate`를 쓰지 않는다. 실행기의 호출 한도(4-5)가 있다 |
+| 평가셋 | `p07`을 더해 25문항. 질문 쪽은 교재가 정하고 인수 테스트가 원본과 대조한다 |
 
 ## 9장. 여러 제공사 — 초안
 
@@ -998,7 +1077,7 @@ class Target(Protocol):
 
 ---
 
-## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서 확정)
+## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서, 캐시의 칸은 8-2에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
 
@@ -1008,7 +1087,7 @@ class Target(Protocol):
 | `rounds: list[dict]`, `limit: str \| None` | 6 | 단계 기록, 닿은 상한의 이름. **확정** |
 | `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다. **확정** |
 | `citations: list[str]` | 7 | 답에 붙은 쪽 출처. **확정** |
-| `cache_write_tokens`, `cache_read_tokens` | 8 | |
+| `cache_write_tokens`, `cache_read_tokens` | 8 | 캐시에 쓴 토큰과 캐시에서 읽은 토큰. 둘 다 `input_tokens`에 이미 들어 있다. **확정** |
 
 **도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과. 실패면 `null`). `result`에는 결과에 있는 `order_id, status, refundable, how, amount, confirmed, refund_id, already`를, `list_orders`면 `orders`(찾은 주문번호의 목록)와 `more`를 남긴다. 상품 이름처럼 남이 쓴 글은 남기지 않는다. 실행하지 않은 요청(`repeated`, `skipped`)도 한 칸이다. **확정**
 
@@ -1044,3 +1123,6 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | 5-2 질문은 글이고, `role`이 `user`인 블록의 목록은 도구 결과다 | 7장 | 첨부가 든 질문도 블록의 목록이다 | `turns`가 세는 것은 여전히 고객의 질문이다. 도구 결과는 `tool_result` 블록으로 가려낸다 |
 | 1-4 호출 기록의 `messages`는 보낸 그대로다 | 7장 | 사진 한 장이 100만 글자다. 고객의 사진이 기록에 흩어진다 | 글은 그대로다. 사진과 PDF는 크기와 지문만 남긴다 |
 | 4-3 `grade()`가 보는 칸 | 6장 | 조회하지 않고 맞힌 답을 가려낸다 | `text`, `status`, `attachments_read`에 `tool_calls`, `rounds`를 더한다 |
+| 1-3 `CallResult.input_tokens`는 API가 준 `usage.input_tokens`다 | 8장 | API는 캐시에 쓰거나 읽은 토큰을 거기서 뺀다. 그대로 두면 캐시를 켠 날 입력이 줄어든 것처럼 보인다 | 이름은 그대로, 뜻은 "입력 전체". 캐시를 쓰지 않은 호출에서는 같은 값이다 |
+| 3-6 상담 요청의 `system`은 `conversation.system` 글 그대로다 | 8장 | 캐시 지점은 블록에만 붙일 수 있다 | 블록을 이어 붙이면 같은 글이다. 앞 장의 인수 테스트는 이어 붙여 견준다 |
+| 1-4 호출 기록의 `system`은 보낸 원문이다 | 8장 | 줄마다 규정집 3만 글자가 붙는다 | 2,000자까지는 그대로다. 넘으면 길이와 지문만 남긴다. 원문은 Git에 있다 |

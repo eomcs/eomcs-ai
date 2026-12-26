@@ -37,7 +37,7 @@ def test_answer_is_what_the_customer_saw(api, ask):
     assert 0 <= answer.first_text <= answer.elapsed and answer.attachments_read == []
 
 
-def test_history_comes_first_and_answers_do_not_mix(api, ask):
+def test_history_comes_first_and_answers_do_not_mix(api, ask, system_text):
     ask("그럼 그건 교환도 되나요?", history=[("컵이 깨졌어요.", "죄송합니다.")])
     ask("회비는 얼마예요?")
     first, second = api.requests
@@ -47,7 +47,7 @@ def test_history_comes_first_and_answers_do_not_mix(api, ask):
     assert "죄송합니다." in json.dumps(said[1], ensure_ascii=False)
     assert said[2]["content"] == "그럼 그건 교환도 되나요?"
     assert [m["content"] for m in spoken(second)] == ["회비는 얼마예요?"]  # 앞 문항의 대화가 섞이지 않았다
-    assert first["system"] == second["system"] == assistant.SYSTEM
+    assert system_text(first) == system_text(second) == assistant.SYSTEM
 
 
 # ── 실패도 결과다 ───────────────────────────────────────────────

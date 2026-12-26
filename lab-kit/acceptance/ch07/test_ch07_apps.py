@@ -110,7 +110,7 @@ def request_for(db):
         today=date(2026, 12, 9), timezone="Asia/Seoul", db_path=db)
 
 
-def test_target_sends_the_attachments(api, request_for, form):
+def test_target_sends_the_attachments(api, request_for, form, system_text):
     form({"kind": "영수증 아님", "store": None, "order_id": None, "date": None, "lines": [], "item_total": None,
           "shipping_fee": None, "total": None})
     api.say(content=[{"type": "text", "text": "6개월 무상 수리입니다.", "citations": [CITED]}])
@@ -120,7 +120,7 @@ def test_target_sends_the_attachments(api, request_for, form):
     assert len(answer.citations) == 1 and "1쪽" in answer.citations[0] and answer.input_tokens == 2000
     assert kinds(api.requests[1]) == [["text", "image", "text", "document", "text"]]
     texts = [b.get("text", "") + b.get("title", "") for m in api.requests[1]["messages"] if isinstance(m["content"], list)
-             for b in m["content"]] + [api.requests[1]["system"]]
+             for b in m["content"]] + [system_text(api.requests[1])]
     assert "mug" not in "".join(texts) and "warranty" not in "".join(texts)
 
 

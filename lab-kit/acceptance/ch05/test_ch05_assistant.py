@@ -93,7 +93,7 @@ def test_error_result_goes_back_to_the_model(api, ask, asks_tool, login):
 
 
 @pytest.mark.parametrize("today, day", [(date(2026, 12, 9), "수"), (date(2027, 1, 3), "일")])
-def test_app_note_tells_the_day_but_not_the_customer(api, ask, login, today, day):
+def test_app_note_tells_the_day_but_not_the_customer(api, ask, login, system_text, today, day):
     """시계가 아니라 세션의 오늘이다. 고객 ID는 어디에도 싣지 않는다."""
     ask(session=login(today=today))
     ask(session=login(None, today))
@@ -101,7 +101,7 @@ def test_app_note_tells_the_day_but_not_the_customer(api, ask, login, today, day
     assert len(logged_in) == len(anonymous) == 1 and logged_in != anonymous
     assert today.isoformat() in logged_in[0] and day in logged_in[0].split(today.isoformat())[1]
     assert "C-1001" not in json.dumps(api.requests, ensure_ascii=False)
-    assert api.requests[0]["system"] == assistant.SYSTEM and api.requests[0]["messages"][0]["content"] == QUESTION
+    assert system_text(api.requests[0]) == assistant.SYSTEM and api.requests[0]["messages"][0]["content"] == QUESTION
 
 
 def test_without_a_session_nothing_changes(api):

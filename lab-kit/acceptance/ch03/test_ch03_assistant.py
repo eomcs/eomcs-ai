@@ -60,7 +60,7 @@ def test_version_and_reply_columns():
 
 
 # ── 끝까지 받은 답 ─────────────────────────────────────────────
-def test_answer_is_streamed_and_remembered(api, log, talk):
+def test_answer_is_streamed_and_remembered(api, log, talk, system_text):
     before = [dict(m) for m in talk.messages]
     api.stream("네, ", "교환도 ", "됩니다.", thinking=0)
     pieces, reply = ask(talk, "그럼 그건 교환도 되나요?")
@@ -68,7 +68,7 @@ def test_answer_is_streamed_and_remembered(api, log, talk):
     assert (reply.source, reply.failure) == ("model", None) and isinstance(reply.result, llm.CallResult)
     assert 0 <= reply.first_text <= reply.elapsed
     # 앞의 대화를 모두 다시 보냈다
-    assert api.requests[0]["stream"] is True and api.requests[0]["system"] == assistant.SYSTEM
+    assert api.requests[0]["stream"] is True and system_text(api.requests[0]) == assistant.SYSTEM
     assert api.requests[0]["messages"] == [*before, {"role": "user", "content": "그럼 그건 교환도 되나요?"}]
     # 글만이 아니라 블록을 통째로 남겼다
     assert talk.turns == 2 and talk.messages[:2] == before
@@ -88,9 +88,9 @@ def test_next_question_carries_the_blocks_back(api):
     assert (sent[1]["content"][0]["thinking"], sent[1]["content"][0]["signature"]) == ("", "sig_fake")
 
 
-def test_system_prompt_comes_from_the_conversation(api):
+def test_system_prompt_comes_from_the_conversation(api, system_text):
     ask(Conversation("이 대화의 규칙"))
-    assert api.requests[0]["system"] == "이 대화의 규칙"
+    assert system_text(api.requests[0]) == "이 대화의 규칙"
 
 
 def test_two_customers_do_not_mix(api):

@@ -236,6 +236,15 @@ def log():
 
 
 @pytest.fixture
+def system_text():
+    """요청의 시스템 프롬프트를 글 하나로. 8장부터 도우미는 글 대신 블록의 목록으로 보낸다."""
+    def join(request: dict) -> str:
+        system = request["system"]
+        return system if isinstance(system, str) else "".join(block["text"] for block in system)
+    return join
+
+
+@pytest.fixture
 def run_python(tmp_path):
     """새 파이썬 프로그램을 띄운다. run_python("코드") 또는 run_python(file="assistant.py", args=["질문"])."""
     def run(code: str = "", *, file: str | None = None, args: list[str] = (), env: dict | None = None,
