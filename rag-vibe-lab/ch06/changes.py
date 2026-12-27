@@ -47,7 +47,8 @@ def prepare() -> None:
 
 def ask(question: str) -> None:
     search = StoreSearch(NAME, HashEmbedder())
-    print(f"판 {search.index.version} · 저장소의 조각 {search.store.count()}개 · 질문: {question}")
+    version = search.settings()["version"]
+    print(f"판 {version} · 저장소의 조각 {search.store.count()}개 · 질문: {question}")
     for h in search.search(question, 3).hits:
         print(f"{h.rank}. [{h.doc['title']} · {h.doc['status']}] {h.chunk.text[:70]}")
     search.store.close()

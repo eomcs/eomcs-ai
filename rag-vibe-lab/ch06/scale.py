@@ -62,11 +62,8 @@ def kinds() -> list[str]:
 
 
 def build() -> None:
-    embedder = make_embedder("file/bge-m3")
-    docs = rag_index.docs_for("rag-v5")
-    chunks = rag_index.chunks_of("rag-v5", docs)
-    vectors = embedder.embed([c.embed_text for c in chunks], kind="document").vectors
-    recipe = rag_index.recipe_of(docs, embedder, "rag-v5")["docs"]
+    index = rag_index.current("rag-v5", make_embedder("file/bge-m3"))     # 0절에서 만든 색인. 방해 문서와 같은 임베딩이어야 한다
+    chunks, vectors, recipe = index.chunks, index.vectors, index.recipe["docs"]
     more, more_vectors, more_docs = fillers()
     book = [i for i, c in enumerate(chunks) if c.doc.startswith("D")]
     sizes = {"x1": ([chunks[i] for i in book], vectors[book]), "x10": (chunks, vectors), "x100": (chunks + more, np.concatenate([vectors, more_vectors]))}
