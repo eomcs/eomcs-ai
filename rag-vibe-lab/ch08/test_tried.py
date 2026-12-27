@@ -46,14 +46,17 @@ def opened(shelf):
 
     def make(steps, **more):
         built = index.build("rag-v6", index.docs_for("rag-v6"), FakeEmbedder())
-        return SteppedSearch(ScopedSearch("rag-v6", FakeEmbedder(), method="hybrid", index=built), steps, **more)
+        fake = FakeEmbedder()
+        search = SteppedSearch(ScopedSearch("rag-v6", fake, method="hybrid", index=built), steps, **more)
+        search.embedder = fake          # 검색기가 어떤 이름으로 갖고 있든 볼 수 있게
+        return search
     return make
 
 
-def find(search, customer=None, k=50):
+def find(search, customer=None, k=50, history=()):
     from rag.policy import POLICIES
     from tools import Session
-    return search.search(ASK, k, session=Session(customer, date(2027, 1, 20)), policy=POLICIES["current"])
+    return search.search(ASK, k, session=Session(customer, date(2027, 1, 20)), policy=POLICIES["current"], history=history)
 
 
 def test_reranker_reads_only_what_the_customer_may(opened):
@@ -61,6 +64,13 @@ def test_reranker_reads_only_what_the_customer_may(opened):
     find(opened("rerank", reranker=fake), "C-1001")
     text = json.dumps(fake.seen, ensure_ascii=False)
     assert "18,000원" in text and not any(secret in text for secret in ("수수료", "52,000원", "7일 안에"))     # 판매자용, 남의 답변, 폐지된 글
+
+
+def test_reranker_reads_the_untangled_question(opened):
+    from evalset import Turn
+    fake, said = Fixed(), Said(talk={"question": "카드로 산 것은 환불이 언제 들어오나요?", "search": True}, hyde={"passage": "환불은 바로 들어온다."})
+    find(opened("talk+hyde+rerank", rewriter=said, reranker=fake), history=[Turn(customer="카드로 샀어요.", assistant="네.")])
+    assert [query for query, _ in fake.seen] == ["카드로 산 것은 환불이 언제 들어오나요?"]          # 원래 질문도 가상 답도 아니다
 
 
 def test_new_order_and_the_old_one_are_both_kept(opened):
@@ -84,12 +94,13 @@ def test_multi_asks_everything_the_same_way(opened):
     got = find(search)
     assert got.steps["rewrites"][0]["outputs"] == ["환불 시기는 언제인가요?", "저는 판매자예요. 수수료 정산은요?"]        # 같은 것, 되풀이한 것, 없던 숫자를 뺀다
     ids = [h.chunk.id for h in got.hits]
-    assert len(ids) == len(set(ids)) and {h.chunk.doc for h in got.hits} == {"R1", "R2", "R4"} and len(search.inner.embedder.sent) == 3
+    assert len(ids) == len(set(ids)) and {h.chunk.doc for h in got.hits} == {"R1", "R2", "R4"} and len(search.embedder.sent) == 3
 
 
 def test_file_reranker(monkeypatch, tmp_path):
     from rag.rerank import FileReranker, RerankError, pair_key
     monkeypatch.setattr(config, "VECTOR_DIR", tmp_path)
+    assert pair_key("질문", "가")[:16] == "bc3d4432eda6fb6d"      # 교재의 점수 파일과 같은 열쇠여야 찾는다
     np.savez(tmp_path / "rerank-small.npz", keys=np.array([pair_key("질문", t)[:16] for t in ("가", "나")]), scores=np.array([0.2, 0.9], np.float32))
     assert FileReranker("small").score("질문", ["나", "가"]).scores == pytest.approx([0.9, 0.2])
     for broken in (lambda: FileReranker("small").score("질문", ["가", "다"]), lambda: FileReranker("none")):

@@ -7,14 +7,17 @@ uv run python -m rag08.order --scores     1위의 점수: 답이 문서에 있�
 import argparse
 import hashlib
 import zlib
+from datetime import date
 
 import numpy as np
 
 import config
 from evalset import load_search
 from rag.evidence import Library, marks, piece
-from rag.search import asked, open_search
+from rag.policy import POLICIES
+from rag.search import open_search
 from rag.widen import widen
+from tools import Session
 
 PICKED = ["s002", "s006", "s012", "s017", "s023", "s027", "s041", "s049", "s064", "s068"]
 POOL = 50
@@ -25,12 +28,17 @@ def scores_of() -> dict:
         return dict(zip(saved["keys"].tolist(), saved["scores"].tolist()))
 
 
+def look(search, question: str) -> list:
+    """로그인하지 않은 고객으로 찾은 1단계 후보."""
+    return search.search(question, POOL, session=Session(None, date.today(), role="고객"), policy=POLICIES["current"]).hits
+
+
 def both(search, scores: dict, question: str) -> tuple[list, list, list]:
     """(1단계의 순위, 다시 매긴 순위, 다시 매긴 점수)."""
     config.RRF_EACH = 10
-    before = search.search(question, POOL).hits
+    before = look(search, question)
     config.RRF_EACH = POOL
-    pool = search.search(question, POOL).hits
+    pool = look(search, question)
     score = {h.chunk.id: scores[hashlib.sha256(f"{question}\n\n{h.chunk.embed_text}".encode()).hexdigest()[:16]] for h in pool}
     after = sorted(pool, key=lambda h: -score[h.chunk.id])
     return before, after, [score[h.chunk.id] for h in after]
@@ -41,7 +49,7 @@ def main() -> None:
     parser.add_argument("--answer", action="store_true")
     parser.add_argument("--scores", action="store_true")
     args = parser.parse_args()
-    search, scores = asked(open_search("rag-v7"), "고객", "current"), scores_of()
+    search, scores = open_search("rag-v7"), scores_of()
     cases = [c for c in load_search() if not c.holdout]
     if args.scores:
         top = {c.id: both(search, scores, c.text) for c in cases}

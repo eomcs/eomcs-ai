@@ -5,14 +5,18 @@ uv run --with torch --with "transformers>=5" python -m rag08.local_rerank --time
 """
 import argparse
 import time
+from datetime import date
 
 import numpy as np
 
 import config
 from evalset import load_search
-from rag.rerank import FileReranker, Reranked, pair_key
-from rag.search import asked, open_search
+from rag.policy import POLICIES
+from rag.rerank import Reranked, pair_key
+from rag.search import open_search
 from rag.stepped import SteppedSearch
+from rag08.order import scores_of
+from tools import Session
 
 MODEL = "BAAI/bge-reranker-v2-m3"      # Apache-2.0
 LIMIT = 512                            # 질문과 글을 더한 토큰. 넘으면 글의 뒤가 잘린다
@@ -27,7 +31,7 @@ class Local:
         self.torch, self.device = torch, "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
         self.tok = AutoTokenizer.from_pretrained(MODEL)
         self.model = AutoModelForSequenceClassification.from_pretrained(MODEL).eval().to(self.device)
-        self.known, self.new, self.cut, self.spent = FileReranker("bge-reranker-v2-m3").scores, 0, 0, []
+        self.known, self.new, self.cut, self.spent = scores_of(), 0, 0, []
 
     def score(self, query: str, texts: list[str]) -> Reranked:
         keys = [pair_key(query, t)[:16] for t in texts]
@@ -53,9 +57,9 @@ def main() -> None:
     args = parser.parse_args()
     local = Local()
     saved, local.known = local.known, {} if args.time else local.known
-    search = asked(SteppedSearch(open_search("rag-v7"), args.steps, reranker=local), "고객", "current")
+    search, who = SteppedSearch(open_search("rag-v7"), args.steps, reranker=local), Session(None, date.today(), role="고객")
     for c in [c for c in load_search() if not c.holdout][:args.time] if args.time else load_search():
-        search.search(c.text, config.RAG_POOL, history=c.history)
+        search.search(c.text, config.RAG_POOL, session=who, policy=POLICIES["current"], history=c.history)
     if args.time:
         far = max((abs(s - saved[k]) for k, s in local.known.items() if k in saved), default=0)
         print(f"{len(local.spent)}개 · 질문 하나에 {config.RAG_POOL}개까지 매기는 시간({local.device}): 가운데 {np.median(local.spent):.2f}초, 가장 긴 것 {max(local.spent):.2f}초 · 교재의 점수와 가장 큰 차이 {far:.4f}")
