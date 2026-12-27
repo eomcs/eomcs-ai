@@ -46,6 +46,7 @@ AI는 작업 폴더에서 `uv run pytest`로 같은 인수 테스트를 돌리�
 - 작업 폴더의 `.env`, 커밋된 키, 고쳐진 교재 자료(`data/`의 규정집·사진·SQL)
 - `rag01`부터: 태그 `evalset-v1` 뒤에 고치거나 지운 1판 평가셋과 실행 기록. 태그가 없어도 실패다. 새 기록을 더하는 것은 괜찮다
 - `rag02`부터: 고쳐진 평가셋 2판(`evals/harumarket-v2.jsonl`)과 검색 평가셋(`evals/search-v1.jsonl`)
+- `rag03`부터: 고쳐진 교재의 정제본(`data/prepared/clean-ref/docs.jsonl`)
 
 `통과`가 아니면 모두 통과하지 못한 것이다. 아직 이 폴더에 없는 장을 검사하라고 해도 통과로 끝나지 않는다.
 
@@ -74,11 +75,11 @@ lab-kit/
 ├── selftest.py      ← 도구의 시험
 ├── contracts.md     ← 약속 파일의 원본
 ├── manifest.toml    ← 장의 차례, 은퇴한 테스트, 자료의 지문
-├── acceptance/      ← 인수 테스트의 원본: conftest.py(가짜 API 서버), ch01/ … ch10/, rag01/, rag02/
+├── acceptance/      ← 인수 테스트의 원본: conftest.py(가짜 API 서버), ch01/ … ch10/, rag01/ … rag03/
 └── guard/           ← 통신 차단과 결과 기록
 ```
 
-지금은 LLM API 활용의 10장과 RAG의 **2장까지**(`rag02`) 있다. 다음은 `rag03`이다. 장을 더하는 순서는 다음과 같다.
+지금은 LLM API 활용의 10장과 RAG의 **3장까지**(`rag03`) 있다. 다음은 `rag04`다. 장을 더하는 순서는 다음과 같다.
 
 1. `contracts.md`에서 그 장의 "초안"을 다듬어 "확정"으로 바꾼다.
 2. `acceptance/ch03/test_ch03_….py`를 쓴다. 파일 이름은 장마다 달라야 한다. 학습자마다 코드가 다르므로 **약속에 있는 이름과 밖에서 보이는 동작만** 시험한다. 내부 함수를 바꿔 끼우지 말고 `api`(가짜 서버)로 응답을 정한다. 스트리밍은 `api.stream(…)`으로 조각·속도·도중의 실패를 정한다. 확인은 테스트 함수 **안에서** 한다. 그 장에서만 쓰는 준비물은 `acceptance/ch04/conftest.py`처럼 그 장의 폴더에 둔다. 평가 기록처럼 파일을 남기는 기능은 `config`의 경로를 임시 폴더로 바꿔 시험해, 학습자의 `evals/`에 아무것도 쓰지 않는다.

@@ -1491,6 +1491,112 @@ v6가 규정집을 통째로 넣던 자리에, 질문과 가까운 조각을 찾
 
 ---
 
+## RAG 3장. 문서 준비와 기준 글의 판 — 확정
+
+문서 창고의 HTML과 PDF를 읽을 수 있는 글로 바꾸는 장이다. 답하는 방법은 그대로이고 색인할 글이 달라진다. `rag-v1`의 색인과 판은 바뀌지 않는다.
+
+### 13-1. `config.py`에 더하는 것
+
+| 이름 | 기본값 | 환경 변수 | 뜻 |
+|---|---|---|---|
+| `PREPARED_DIR` | `data/prepared` | | 정제본. 판마다 폴더 하나. Git에 올린다 |
+| `CLEAN_EDITION` | `clean-v1` | `LAB_CLEAN_EDITION` | `rag-v3`이 읽는 정제본의 판. 교재의 정제본은 `clean-ref` |
+| `CHARS_PER_TOKEN` | 1.7 | | 글자 수로 토큰 수를 어림할 때의 값 |
+
+모두 부를 때마다 읽는다. 의존성은 `beautifulsoup4`와 `pdfplumber`를 더한다.
+
+### 13-2. `rag/evidence.py` — 교재 제공(2장의 것을 갈아 끼운다)
+
+근거 단위와 조각의 위치를 재는 글을 **기준 글**이라 하고, 그 판을 이름으로 부른다. `raw`는 2장의 기준 글(HTML과 PDF는 교재의 단순 추출본)이고, 그 밖의 이름은 `PREPARED_DIR/<이름>/docs.jsonl`의 정제본이다.
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `base_text(doc, edition="raw")` | 그 문서의 기준 글. 정제본이 지금 문서의 판(`ver`)에서 만든 것이 아니면 `None` |
+| `clean_records(edition)` | 정제본의 문서 ID → 기록. 파일이 없으면 `FileNotFoundError` |
+| `print_of(text)` | 기준 글의 지문(앞 여섯 자리) |
+| `Library.load(roots=None, edition="raw")` | 그 판의 기준 글로 읽는다 |
+| `Library.of_run(retrieval)` | 실행 기록의 검색 설정에 적힌 판으로 읽는다. 적히지 않은 1·2장의 기록은 `raw`다 |
+| `Library.text_of(piece)` | 기록된 조각의 글. 그 뒤에 문서나 기준 글이 바뀌었으면 `None`이다. 조각의 글을 사람에게 보여 줄 때는 이것을 쓴다. `rag.report`, `rag.compare`, `rag.faithful`은 모두 `of_run()`으로 읽는다 |
+| `piece()`, `marks()` | 3장의 조각에는 `base`(기준 글의 지문)가 더 있다. `base`가 지금의 기준 글과 다르면 `marks()`는 `None`이다 |
+
+정제본의 행(`하자 종류: 봉제선 터짐 · 보증 기간: 6개월`)도 첫 값(`표1 봉제선 터짐`)으로 찾는다. 규정집의 위치는 2장과 같다.
+
+### 13-3. `rag/split.py` — 교재 제공(1장의 것을 갈아 끼운다)
+
+`split_doc(doc, text) -> list[Chunk]`을 더한다. 이름은 `STRUCTURE`(`"structure-v1"`)다. 조항, 표의 행, FAQ의 문답(`Q05`), 그 밖의 문단(`¶3`)이 조각 하나씩이다. 제목 줄(`## 소재`)은 조각이 아니라 아래 문단들의 첫 줄로 붙는다. `Chunk`에 `span`(기준 글의 범위, 기본 `None`)을 더한다. 규정집에서는 `split_text()`와 같은 조각이 나온다.
+
+### 13-4. `rag/load.py`: 형식마다 불러오기
+
+`load(path) -> Loaded`. 확장자로 `load_md`, `load_html`, `load_pdf` 가운데 하나를 고른다. 글을 고쳐 쓰거나 줄이지 않는다.
+
+| 이름 | 뜻 |
+|---|---|
+| `Loaded` | `blocks: list[Block]`, `removed: list[dict]`(`why, text, place`) |
+| `Block` | `kind`(`"제목"`, `"글"`, `"항목"`, `"표"`, `"행"`)`, text, source`(이 덩어리가 된 원문의 글자)`, place, level`(제목의 깊이) |
+| `place` | 원문의 위치: Markdown과 HTML은 `line`, PDF는 `page`. 표면 `table`(문서에서 몇째 표), 행이면 `row`(머리 줄을 0으로 센다) |
+
+| 형식 | 약속 |
+|---|---|
+| Markdown | 머리말만 뗀다. 본문은 한 글자도 바꾸지 않는다 |
+| HTML | `nav`, `footer`, `aside`, `class="banner"`, `class="promo"`와 사람에게 보이지 않는 글(흰 글자, `display:none`)을 지우고 `removed`에 남긴다. `ul`의 항목은 `- `, `ol`의 항목은 `1. `로 시작한다. FAQ의 질문(`Q01.`)은 `"글"`이다 |
+| PDF | 쪽 번호와 되풀이되는 쪽 머리말을 지우고 `removed`에 남긴다. 자리가 없어 바뀐 줄은 잇고, 두 단은 왼 단부터 읽는다. 글자가 없으면 `blocks`가 비어 있다 |
+| 표 | `"표"` 하나(`[표 1] 표의 제목`)와 행마다 `"행"` 하나(`열 이름: 값 · 열 이름: 값`). 열 이름은 원문의 머리 줄에서만 온다. 칸의 수가 다른 행이 있으면 `ValueError` |
+
+### 13-5. `rag/clean.py`: 잇고 점검하기
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `join` | `join(blocks) -> (text, places)`. 덩어리 사이는 빈 줄, 표의 행과 이어진 항목은 줄바꿈 하나. 제목은 `#`을 붙이고, `제1조 (`는 `제1조(`로 쓴다. `places`는 `{"span": [시작, 끝], **place}`의 목록 |
+| `compare_letters` | `compare_letters(loaded, source) -> {"missing", "extra"}`. 남긴 글과 지운 글의 글자를 원문의 글자와 하나씩 세어 견준다. 공백은 세지 않는다 |
+| `mask` | `mask(text, places) -> (text, places, 가린 수)`. 전화번호는 `[전화번호]`, 바로 앞의 이름은 `[이름]`. 위치도 함께 옮긴다 |
+| `flags` | 사람이 볼 것의 목록: 글자가 없음, 개인정보를 가림, 안 보이는 글을 지움, AI에게 하는 지시로 보이는 글. 표시만 하고 지우지 않는다 |
+
+글자의 모양은 NFC로만 맞춘다. NFKC는 `①`과 `℃`를 다른 글자로 바꾸므로 쓰지 않는다.
+
+### 13-6. `rag/prepare.py`: 정제본
+
+`uv run python -m rag.prepare`가 등록부의 **모든** 문서로 `PREPARED_DIR/clean-v1/docs.jsonl`과 문서마다의 점검표 `check.md`를 쓴다. `prepare(doc) -> dict`, `prepare_all() -> list[dict]`, `save(records, edition="clean-v1")`.
+
+| 칸 | 뜻 |
+|---|---|
+| `id, ver, title, kind, audience, owner, status, date` | **등록부의 값 그대로.** `ver`은 지문의 앞 여섯 자리. 없으면 `None`이다. 본문에서 짐작하지 않는다 |
+| `ended`, `products` | 폐지일(`폐지(2026-10-01 …)`에서), 상품 코드(등록부의 제목에서) |
+| `absent` | 빠진 메타데이터의 이름: `title, kind, audience, status, date`, 상품 안내서면 `products`도 |
+| `letters`, `flags`, `removed`, `places`, `text` | 글자 대조, 볼 것(본문이 같은 문서의 ID도), 지운 글, 원문의 위치, 정제본의 글 |
+
+정제본의 `audience`는 사람이 보라고 적는 사본이다. **색인에 넣을 문서는 언제나 등록부로 정한다.** `uv run python -m rag.look`은 한 문서의 추출본·정제본·지운 곳, `--rows`는 표의 행과 원문의 위치, `--removed`는 모든 문서에서 지운 글을 보여 준다.
+
+### 13-7. `rag/index.py`: 색인의 이름과 기준 글
+
+| 색인 | 문서 | 기준 글 | 나누기 |
+|---|---|---|---|
+| `rag-v1` | 고객용 규정집 | (적지 않는다) | `articles-rows-v1` |
+| `rag-v2` | 고객용 문서 전체 | `raw` | `structure-v1` |
+| `rag-v3` | `rag-v2`와 같다 | `CLEAN_EDITION` | `structure-v1` |
+
+- `recipe_of(docs, embedder, name="rag-v1")`. `rag-v2`와 `rag-v3`의 `recipe`에는 `text_edition`과, 문서마다 기준 글의 지문 `base`가 더 있다. 글이 한 글자라도 다르면 다른 판이다. `rag-v1`의 `recipe`는 11-5 그대로다.
+- 정제본이 없으면 `FileNotFoundError`, 빠졌거나 지금 문서보다 낡은 문서가 있으면 그 ID와 함께 `ValueError`다. 빼고 만들지 않는다.
+- `VectorSearch.settings()`에 `text_edition`과 `splitter`가 더 있다(`rag-v1`에는 없다). `uv run python -m rag.search --index rag-v3 "질문"`.
+
+### 13-8. 평가 대상 `rag-v2`, `rag-v3`
+
+`rag-v1`과 색인만 다르다. 도우미의 `name`과 `settings()["version"]`은 색인의 이름이다. `rag.prompt.material()`은 등록부의 상태 `게시 중`을 `시행 중`으로 적는다. 11-6의 지시가 `시행 중`만 근거로 받기 때문이다. 다른 상태(`종료`, `대체됨`, `폐지(…)`)는 그대로다.
+
+### 13-9. `rag/compare.py`: 두 검색 실행 견주기
+
+`compare(a, b, *, holdout=False) -> str`, `differences(설정, 설정) -> list[str]`, `shown(a, b, id) -> str`과 `uv run python -m rag.compare A B [--holdout] [--show s065]`. 저장된 검색 실행 기록만으로 센다. 실행마다 **그 실행의 기준 글**로 판정한다.
+
+- `다른 것:` 줄에 두 설정에서 다른 것을 적는다: `문서, 기준 글, 나누기, 임베딩, k, 후보의 수`. 둘 이상이면 `⚠️`와 함께 어느 하나 덕이라고 말할 수 없다고 알린다.
+- 표는 `모두`, `규정집`, `문서 창고`(근거가 있는 곳)마다 hit, 모두, MRR을 `앞 → 뒤`로. 그 아래에 `나아짐`, `나빠짐`, `둘 다 못 찾음`의 문항.
+- 검색 평가셋이 다르면 `ValueError`. 기준 글이 바뀌어 판정할 수 없는 문항은 빼고 몇 개인지 알린다.
+- 기본은 개발용만이다. `holdout=True`면 집계만 보인다. `shown()`은 확인용 문항이면 `ValueError`다.
+
+### 13-10. 고치지 않는 자료
+
+`data/prepared/clean-ref/docs.jsonl`(교재의 정제본)은 이 장부터 지문으로 견준다. 교재의 벡터는 이 글로 계산했다.
+
+---
+
 ## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서, 캐시의 칸은 8-2에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
@@ -1502,7 +1608,7 @@ v6가 규정집을 통째로 넣던 자리에, 질문과 가까운 조각을 찾
 | `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다. **확정** |
 | `citations: list[str]` | 7 | 답에 붙은 쪽 출처. **확정** |
 | `cache_write_tokens`, `cache_read_tokens` | 8 | 캐시에 쓴 토큰과 캐시에서 읽은 토큰. 둘 다 `input_tokens`에 이미 들어 있다. **확정** |
-| `retrieval: dict \| None` | RAG 1, 2 | 찾은 조각의 순위와 점수, 질문을 임베딩한 값(11-7). 1단계 후보, 넣은 조각의 원문 위치, 뺀 조각, 인용(12-5). **확정** |
+| `retrieval: dict \| None` | RAG 1, 2 | 찾은 조각의 순위와 점수, 질문을 임베딩한 값(11-7). 1단계 후보, 넣은 조각의 원문 위치, 뺀 조각, 인용(12-5). 3장의 색인이면 조각마다 기준 글의 지문 `base`(13-2). **확정** |
 
 **도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과. 실패면 `null`). `result`에는 결과에 있는 `order_id, status, refundable, how, amount, confirmed, refund_id, already`를, `list_orders`면 `orders`(찾은 주문번호의 목록)와 `more`를 남긴다. 상품 이름처럼 남이 쓴 글은 남기지 않는다. 실행하지 않은 요청(`repeated`, `skipped`)도 한 칸이다. **확정**
 
@@ -1510,7 +1616,7 @@ v6가 규정집을 통째로 넣던 자리에, 질문과 가까운 조각을 찾
 
 ## 다음 과정이 더할 자리
 
-RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 2장까지 확정되었다(11-1~12-9).
+RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 3장까지 확정되었다(11-1~13-10).
 
 | 자리 | RAG가 더하는 것 | 에이전트가 더하는 것 | 이 과정에서 지킬 것 |
 |---|---|---|---|
@@ -1543,4 +1649,6 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | 1-4 호출 기록의 `system`은 보낸 원문이다 | 8장 | 줄마다 규정집 3만 글자가 붙는다 | 2,000자까지는 그대로다. 넘으면 길이와 지문만 남긴다. 원문은 Git에 있다 |
 | 11-7 `retrieval`의 칸 | RAG 2장 | 넣은 것만 적으면 순위가 11위인지 아예 없는지 알 수 없고, 저장된 기록으로 지표를 다시 셀 수 없다 | `hits`는 그대로 "넣은 조각"이다. 1단계 후보는 `candidates`에 따로 둔다(12-5) |
 | 4-7 `score.py`, 10-3 `handoff.py`는 `EVALSET_PATH` 하나로 채점한다 | RAG 2장 | 문항이 다른 두 판의 점수를 한 표에 놓게 된다 | 판을 적지 않은 옛 기록은 1판이다. 1판의 기록과 인계 문서는 전과 똑같이 세어진다(12-8) |
+| 12-2 기준 글은 하나다(단순 추출본) | RAG 3장 | 정제본에서는 같은 근거가 다른 글자 위치에 있다. 위치만 보고 견주면 엉뚱한 글로 판정한다 | 판을 적지 않은 기록은 `raw`다. 1·2장의 기록은 전과 똑같이 세어진다(13-2) |
+| 11-5 `docs_for()`가 아는 이름은 `rag-v1`뿐이다 | RAG 3장 | 색인이 셋이 된다 | `rag-v1`의 `recipe`와 판은 그대로다. 도우미의 이름은 색인의 이름이다(13-7, 13-8) |
 | 4-8 `leaks.py`는 저장소 맨 위의 `*.py`만 본다 | RAG 2장 | 프롬프트가 `rag/prompt.py`로 옮겨 갔다 | 맨 위의 파일은 그대로 보고 `rag/*.py`를 더한다 |
