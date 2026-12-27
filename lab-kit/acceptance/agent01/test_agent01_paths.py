@@ -153,6 +153,13 @@ def test_fake_runs_do_not_mix_with_real_ones(record, tmp_path):
     assert not (tmp_path / "paths").exists() and paths.folder_for(run.parent) == run.parent / "paths" and paths.check(run) == []
 
 
+def test_a_relative_path_finds_the_same_record(record, tmp_path, monkeypatch):
+    """터미널에서는 evals/runs/….jsonl처럼 상대 경로를 준다."""
+    run = record()
+    monkeypatch.chdir(tmp_path)
+    assert paths.load(run) and paths.load(run.relative_to(tmp_path)) == paths.load(run) and paths.check(run.relative_to(tmp_path)) == []
+
+
 def test_check_finds_what_is_missing_or_changed(api, asks, record, tmp_path):
     run = record(script=lambda: (asks(LOOK), api.say("답입니다."), api.say("둘째 답입니다.")))
     file = tmp_path / "paths" / run.name
