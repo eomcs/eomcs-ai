@@ -173,3 +173,8 @@ sha256 = "dc1ad3b04f387ea5d0509e25f0e8ffc79e4992bffa313b5ce615fab9d9d680bb"
 since = "rag03"
 file = "data/prepared/clean-ref/docs.jsonl"
 sha256 = "d593d1477273d82313ed82b4a3c4c139a44efeeab177e477e4dce993a9186106"
+
+[[fingerprint]]
+since = "rag04"
+file = "evals/search-weak-v1.jsonl"
+sha256 = "f374a455e51f7d9db998868cadb884fa85ca70d619df4ce753aeeb5379fa4bf1"

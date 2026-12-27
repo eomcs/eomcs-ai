@@ -1,0 +1,24 @@
+{"id": "s101", "text": "HM-RC-9120으로 현미밥 하면 몇 분 걸려요?", "docs": {"status": "근거 있음", "required": [["P26@c14d3e 표1 현미"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 상품 코드)"}
+{"id": "s102", "text": "6인용 전기밥솥으로 현미밥 하면 몇 분 걸려요?", "docs": {"status": "근거 있음", "required": [["P26@c14d3e 표1 현미"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 상품 코드의 짝)"}
+{"id": "s103", "text": "HM-KN-3302 건조기 돌려도 돼요?", "docs": {"status": "근거 있음", "required": [["P12@fd54f6 표1 건조기"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 상품 코드)"}
+{"id": "s104", "text": "울 니트 건조기 돌려도 돼요?", "docs": {"status": "근거 있음", "required": [["P12@fd54f6 표1 건조기"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 상품 코드의 짝)"}
+{"id": "s105", "text": "HM-VC-9015 빨간 불이 세 번 깜빡여요", "docs": {"status": "근거 있음", "required": [["P25@c2e4db 표2 빨간 불이 세 번 깜빡임"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 상품 코드)"}
+{"id": "s106", "text": "무선 청소기 빨간 불이 세 번 깜빡여요", "docs": {"status": "근거 있음", "required": [["P25@c2e4db 표2 빨간 불이 세 번 깜빡임"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 상품 코드의 짝)"}
+{"id": "s107", "text": "배송·교환·반품 정책 제11조 2항이 뭐예요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제11조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 조항 번호)"}
+{"id": "s108", "text": "단순 변심으로 교환하면 배송비를 얼마 내요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제11조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 조항 번호의 짝)"}
+{"id": "s109", "text": "이용약관 제12조 내용 알려 주세요", "docs": {"status": "근거 있음", "required": [["D1@e4452c 제12조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 조항 번호)"}
+{"id": "s110", "text": "정기 점검은 언제 해요?", "docs": {"status": "근거 있음", "required": [["D1@e4452c 제12조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 조항 번호의 짝)"}
+{"id": "s111", "text": "결제 정책 제8조에 뭐라고 되어 있어요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제8조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 조항 번호)"}
+{"id": "s112", "text": "한 주문에 쿠폰 두 장을 같이 쓸 수 있어요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제8조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 조항 번호의 짝)"}
+{"id": "s113", "text": "스니커즈에서 무상 수리가 안 되는 하자는 뭐예요?", "docs": {"status": "근거 있음", "required": [["P05@9f68d5 표2 밑창 닳음, 가죽 주름"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 부정문)"}
+{"id": "s114", "text": "스니커즈 밑창이 닳은 것도 보증돼요?", "docs": {"status": "근거 있음", "required": [["P05@9f68d5 표2 밑창 닳음, 가죽 주름"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 부정문의 짝)"}
+{"id": "s115", "text": "단순 변심으로는 반품을 못 하는 상품이 뭐예요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제9조"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 부정문)"}
+{"id": "s116", "text": "태그를 뗀 옷도 단순 변심으로 반품돼요?", "docs": {"status": "근거 있음", "required": [["D2@c2f261 제9조"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 부정문의 짝)"}
+{"id": "s117", "text": "울 니트 건조기 말고 물세탁은 돼요?", "docs": {"status": "근거 있음", "required": [["P12@fd54f6 표1 물세탁"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 부정문)"}
+{"id": "s118", "text": "울 니트 물세탁 돼요?", "docs": {"status": "근거 있음", "required": [["P12@fd54f6 표1 물세탁"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 부정문의 짝)"}
+{"id": "s119", "text": "탈퇴", "docs": {"status": "근거 있음", "required": [["D1@e4452c 제5조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 아주 짧음)"}
+{"id": "s120", "text": "회원 탈퇴는 앱 어디에서 해요?", "docs": {"status": "근거 있음", "required": [["D1@e4452c 제5조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 아주 짧음의 짝)"}
+{"id": "s121", "text": "휴면", "docs": {"status": "근거 있음", "required": [["D1@e4452c 제6조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 아주 짧음)"}
+{"id": "s122", "text": "오래 로그인하지 않으면 휴면 계정이 되나요?", "docs": {"status": "근거 있음", "required": [["D1@e4452c 제6조 ①"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 아주 짧음의 짝)"}
+{"id": "s123", "text": "할부", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제1조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 아주 짧음)"}
+{"id": "s124", "text": "할부는 얼마부터 고를 수 있어요?", "docs": {"status": "근거 있음", "required": [["D3@dfcf8e 제1조 ②"]]}, "wording": "바꿔 씀", "made_by": "교재(합성, 4장: 아주 짧음의 짝)"}
