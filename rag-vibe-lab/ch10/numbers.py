@@ -1,6 +1,6 @@
 """보고서의 숫자를 기록과 견준다(RAG 10장, 교재 제공). 고치지 않고 의심스러운 줄만 보인다.
 
-uv run python -m rag10.numbers report.md rag10/runs
+uv run python -m rag10.numbers report.md rag10/runs     15초쯤 걸린다
 
 줄마다 본다: ① 분수나 비율이 있는데 실행 ID가 없다 ② 그런 실행이 없다 ③ 그 실행의 개발용 표에 없는 분수다
 ④ 재지 않은 것(값, 시간)을 숫자나 단정으로 적었다. ID는 전체를 적거나 가운데의 네 글자(b969)만 적어도 된다.
@@ -11,11 +11,21 @@ import sys
 from pathlib import Path
 
 from evalset import load_version, version_of
-from rag.versus import UNMEASURED, column
+from rag.versus import versus
 from score import grade_run, load_run, tally
 
+UNMEASURED, PRICE = "미측정", "답 하나의 값"
 FRACTION, RATE = re.compile(r"\d+/\d+"), re.compile(r"\d+(?:\.\d+)?%(?!p)")
 CLAIMS = re.compile(r"(비용|값|요금|속도|응답 시간|지연|첫 글자).{0,25}(줄|늘|빨라|느려|절감|개선|낮|단축|싸|저렴)")
+
+
+def table_of(path: Path, holdout: bool) -> dict[str, str]:
+    """rag.versus의 표에서 이 실행의 칸. 약속 20-3에 적힌 표의 모양만 쓴다. 견줄 둘이 있어야 하므로 같은 실행을 두 번 준다."""
+    rows = [line.strip().strip("|").split("|") for line in versus([path, path], holdout=holdout).splitlines() if line.startswith("|")]
+    table = {cells[0].strip(" *"): cells[-1].strip() for cells in rows[2:]}
+    if not any(name.startswith(PRICE) for name in table):
+        raise SystemExit(f"rag.versus의 표에 '{PRICE}'으로 시작하는 줄이 없다. 약속 20-3의 표와 견준다")
+    return table
 
 
 def facts(path: Path) -> tuple[str, set[str], bool]:
@@ -27,9 +37,9 @@ def facts(path: Path) -> tuple[str, set[str], bool]:
     for holdout in (False, True):
         part = [r for r in rows if r.case.holdout == holdout]
         if part:
-            table = column(run, part, holdout)
+            table = table_of(path, holdout)
             found |= set(FRACTION.findall(" ".join(table.values())))
-            timed = timed and table["답 하나의 값"] != UNMEASURED
+            timed = timed and all(UNMEASURED not in cell for name, cell in table.items() if name.startswith(PRICE))
         if not holdout:                                           # 문항의 성적은 개발용만
             found |= {f"{t.success}/{t.answers}" for id in {r.case.id for r in part} for t in [tally(r for r in part if r.case.id == id)]}
     return run.meta["run_id"], found, timed

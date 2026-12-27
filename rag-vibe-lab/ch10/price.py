@@ -11,7 +11,7 @@ import config
 from evalset import load_search
 from rag import index as rag_index
 from rag.embedding import EmbedError
-from rag.evidence import parse
+from rag.evidence import base_text, parse
 from rag.policy import POLICIES
 from rag.whole import everything
 from rag10.scale import run, size_of
@@ -45,7 +45,7 @@ def main() -> None:
         whole = {name: size_of(everything("rag-v6", asker, policy, scope)) for name, scope in (("x1", "handbook"), ("x10", "all"))}
         cases = [c for c in load_search() if not c.holdout and c.docs.status == "근거 있음" and all(parse(u).doc.startswith("D") for g in c.docs.required for u in g)]
         picked = {size: statistics.median(size_of(r[0]) for r in found["rows"].values()) for size, found in run(cases).items()}
-        every = sum(len(t) for t in rag_index.texts_of("rag-v6", rag_index.docs_for("rag-v6")).values())
+        every = sum(len(base_text(d, config.CLEAN_EDITION) or "") for d in rag_index.docs_for("rag-v6"))
     except (EmbedError, OSError, ValueError) as e:
         raise SystemExit(f"계산하지 못했다: {e}") from None
     whole["x100"] = whole["x10"] * 10                              # 지어낸 문서까지 열 배로 본다

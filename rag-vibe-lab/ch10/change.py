@@ -19,7 +19,7 @@ from rag import index as rag_index
 from rag import registry
 from rag.authority import pick
 from rag.cache import CachedEmbedder
-from rag.embedding import EmbedError, Embedder
+from rag.embedding import EmbedError
 from rag.evidence import Library, marks, piece
 from rag.policy import POLICIES
 from rag.search import SearchStopped, open_search
@@ -33,7 +33,7 @@ RULE = [("① 단순 변심 반품은 반품 배송비 3,000원을", "① 단순
 ASKER = Session(None, date(2026, 12, 9))
 
 
-def elsewhere(embedder: Embedder) -> None:
+def elsewhere(embedder) -> None:
     """이 프로그램 안에서만 문서, 정제본, 색인의 자리를 사본으로 바꾼다. 첫 색인은 지금 것을 베낀다."""
     shutil.rmtree(ROOT, ignore_errors=True)
     shutil.copytree(registry.HANDBOOK, ROOT / "handbook")
