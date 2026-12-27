@@ -74,7 +74,8 @@ def test_same_text_new_label(shelf, embedder):
     search = StoreSearch("rag-v5", e)
     asked = e.embed(["회비"], kind="query").vectors[0]
     old = {id for id, _ in search.store.search(asked, 50, {"status": ["폐지(2027-02-01)"]})}
-    assert old == {id for id in search.chunks if id.startswith("R2")} and len(old) == 2   # 저장소에 베껴 둔 값도 바뀐다
+    expected = {chunk.id for chunk in index.load("rag-v5", c.after).chunks if chunk.doc == "R2"}
+    assert old == expected and len(old) == 2                                             # 저장소에 베껴 둔 값도 바뀐다
     assert next(h for h in search.search("회비", 50).hits if h.chunk.doc == "R2").doc["status"] == "폐지(2027-02-01)"
     search.store.close()
 
