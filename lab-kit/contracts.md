@@ -1990,6 +1990,96 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 ---
 
+## RAG 9장. 근거 있는 답과 검색 도구 — 확정
+
+찾은 것을 **인용할 수 있는 블록**으로 넣고, 돌아온 인용을 코드로 확인하고, 모델이 스스로 찾게 하는 장이다. **색인은 `rag-v6`, 찾는 방법은 `rag-v8` 그대로다.** `rag-v1`~`rag-v8`의 결과와 기록, v6이 보내는 요청은 바뀌지 않는다.
+
+### 19-1. `config.py`에 더하는 것과 규칙
+
+| 이름 | 기본값 | 환경 변수 | 뜻 |
+|---|---|---|---|
+| `RAG_FIND` | `always` | `LAB_RAG_FIND` | `rag-v9`가 찾는 때. `always`(질문마다 먼저 찾는다) 또는 `tool`(모델이 `search_docs`를 부른다). 다른 값이면 `ValueError` |
+| `RAG_RULE_SLOT` | 참 | `LAB_RAG_RULE_SLOT`(`1`이면 참) | 넣을 것에 규정이 없으면 규정 하나의 자리를 만든다(19-2) |
+| `RAG_CACHE_SIZE` | 200 | `LAB_RAG_CACHE_SIZE` | 검색 결과 캐시에 두는 수. 0이면 쓰지 않는다 |
+| `RAG_CACHE_SECONDS` | 600 | | 캐시에 두는 가장 긴 시간 |
+
+모두 부를 때마다 읽는다. `rag/target.py`의 `rules_of(find) -> str`가 `rag-v9`의 시스템 프롬프트다. `assistant.RULES`로 시작하고, `tool`은 `always`의 뒤에 한 줄을 더한 것이다. **찾은 글은 시스템 프롬프트에 들어가지 않는다.**
+
+### 19-2. `rag/blocks.py`와 `rag/authority.py`: 넣는 모양과 우선순위
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `block` | `block(hit) -> dict`. 조각 하나를 `search_result` 블록 하나로. 원문의 **한 줄이 글 블록 하나**다. 빈 줄은 뺀다. `citations`는 켠다 |
+| `source_of` | `source_of(doc, ver, where) -> str`. `D2@c2f261 제8조`. 블록의 `source`다 |
+| `sent` | `sent(messages) -> list[dict]`. 요청에 든 `search_result`를 차례대로. 앞 턴의 것과 도구 결과 안의 것도 센다. API의 `search_result_index`와 같은 차례다 |
+| `RANK` | 문서의 종류를 앞서는 차례로. `규정, 공지, FAQ, 상품 안내서, …` |
+| `pick` | `pick(hits, k, budget, *, slot) -> (넣을 것, 빼는 것)`. `widen()`과 `fit()` 위에 규정 자리를 더한다 |
+
+- 블록의 `title`에는 문서의 제목, 종류, 상태, 날짜가 있다. 모델이 읽지만 인용하지는 못한다. 값은 등록부에서만 온다.
+- `slot`이 참이고 고른 `k`개에 `규정`이 없으면, 후보 가운데 가장 앞선 규정에 자리 하나를 준다. **넣는 수는 늘지 않는다.** 마지막 것이 자리를 내준다. 후보에 규정이 없으면 그대로다.
+
+### 19-3. `rag/cited.py`: 인용 확인
+
+`check(content, messages, pieces, library) -> (글 블록, 인용)`. `content`는 답의 블록, `messages`는 그 답을 받을 때 보낸 메시지, `pieces`는 넣은 조각의 기록(`context`의 모양)이다.
+
+- 글 블록은 `{text, cites}`. `cites`는 인용 목록의 번호(1부터)다.
+- 인용은 `{source, title, doc, where, result, lines, in_context, span, why}`. `result`와 `lines`는 API가 준 번호와 `[시작, 끝]`이다.
+- `in_context`는 그 번호의 블록을 **정말 넣었고, 출처와 글이 같을 때만** 참이다. 아니면 거짓이고 `why`에 까닭이 있다.
+- `span`은 원문의 범위다. 넣은 뒤에 문서의 판이 바뀌었으면 `None`이고 `why`에 까닭이 있다. 엉뚱한 글을 돌려주지 않는다.
+- "열: 값"으로 바꿔 넣은 표의 행은 원문의 그 행으로 돌아간다.
+- 여기까지가 코드의 일이다. **`why`가 없다는 것은 답이 맞다는 뜻이 아니다.**
+- `uv run python -m rag.cited 기록 [--only p01,r13]`은 주장과 원문을 나란히 보인다. 개발용만.
+
+### 19-4. `rag/result_cache.py`의 `CachedSearch`
+
+`CachedSearch(inner)`. `inner`는 18-4의 `SteppedSearch`다. `search()`의 서명은 `inner`와 같고 `within`(19-5)을 더 받는다. **답은 캐시하지 않는다.**
+
+`key(query, k, *, session, policy, history=(), within=None) -> str`은 JSON 글이다.
+
+| 칸 | 값 |
+|---|---|
+| `질문` | 질문과 앞의 대화 |
+| `좁힌 문서` | `within` |
+| `접근 범위` | **지금** 볼 수 있는 문서의 ID와 판. 역할의 이름이 아니다. 고객 ID는 적지 않는다 |
+| `기준일` | 세션의 오늘 |
+| `색인의 판` | `inner.index.version` |
+| `찾는 설정` | `k`와 `settings()` |
+
+- 꺼낼 때마다 열쇠를 다시 만든다. 볼 수 있는 문서를 확인하지 못하면 캐시가 찼어도 `SearchStopped`다.
+- 꺼낸 것은 `Found.cached`가 참이고 임베딩과 다듬기의 값이 0이다. 기본값은 거짓이다.
+- 찾지 못한 것(예외)은 두지 않는다.
+- `forget(docs=None) -> int`. 그 문서가 든 결과를 지우고 지운 수를 돌려준다. 주지 않으면 모두 지운다.
+
+### 19-5. `rag/desk.py`: 도구 `search_docs`
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `DocSearch` | 입력. `query`(2~100자), `kind`(`RANK` 가운데 하나나 `null`), `product`(`HM-RN-2041` 모양이나 `null`). 다른 칸이 오면 실패다 |
+| `within` | `within(product, kind, docs) -> frozenset \| None`. 좁힐 문서. **상품 코드는 다른 상품의 안내서만 뺀다.** 규정은 남긴다 |
+| `Desk` | `Desk(search, policy)`. 한 턴의 도구. `tools`(정의), `names`, `progress`, `run(name, input, id, session) -> ToolRun`, `runs`(찾은 것의 목록) |
+
+- 대상(고객, 판매자)과 고객 ID는 입력에 없다. `session`에서만 온다.
+- 결과는 `search_result`만 든 목록이거나 글 하나다. 찾은 것이 없을 때와 **찾지 못했을 때**(`is_error`)의 글이 다르다. 까닭은 모델에게 주지 않는다.
+- 도구 기록에는 찾은 조각의 ID만 있고 글은 없다.
+- `ScopedSearch.search`와 `SteppedSearch.search`에 선택 인자 `within`을 더한다. 볼 수 있는 문서와 **겹치는 것만** 남긴다. 넓히지 못한다.
+
+`assistant.stream_reply()`에 기본값이 있는 인자 둘을 더한다. `lead`는 질문 앞에 둘 블록, `extra`는 그 턴에만 더하는 도구(`tools, names, progress, run`)다. 주지 않으면 v6과 똑같은 요청을 보낸다. 상한과 반복 막기는 `extra`의 도구에도 걸린다. **승인(`approve`)은 `extra`에 넘기지 않는다.** `tools.TOOLS`와 `tools.WRITES`는 그대로다.
+
+### 19-6. 도우미와 기록
+
+| 무엇 | 약속 |
+|---|---|
+| 평가 대상 `rag-v9` | 세션과 규칙은 `rag-v8`과 같다. `settings()["retrieval"]`에 `find`, `rule_slot`, `result_cache`, `tool`이면 `search_tool_hash`를 더한다 |
+| `Answer.blocks` | 답의 글 블록과 인용의 번호(19-3). 기본값은 빈 목록 |
+| `retrieval["citations"]` | `rag-v9`부터 19-3의 인용이다. `doc`, `where`, `in_context`는 앞 장과 같은 뜻이다 |
+| `retrieval["cached"]` | 캐시에서 꺼냈는가 |
+| `tool`일 때 | `searches`: 찾을 때마다의 기록(`query, kind, product`와 앞 장의 칸). 바깥의 `candidates`, `context`, `dropped`는 그것을 이은 것이고 같은 조각은 한 번만 적는다. **한 번도 찾지 않았으면 `skipped`가 참이다** |
+| 찾지 못함 | `always`는 생성 모델을 부르지 않고 `error`다 |
+| `rag.report` | `tool`의 기록이면 "근거가 있는데 찾지 않은 답"의 수를 더한다 |
+| `rag.search_run`, `rag.gains`, `rag.compare` | `rag-v9`를 받는다. "다른 것"에 `규정 자리`를 더한다 |
+
+---
+
 ## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서, 캐시의 칸은 8-2에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
@@ -2001,7 +2091,8 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 | `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다. **확정** |
 | `citations: list[str]` | 7 | 답에 붙은 쪽 출처. **확정** |
 | `cache_write_tokens`, `cache_read_tokens` | 8 | 캐시에 쓴 토큰과 캐시에서 읽은 토큰. 둘 다 `input_tokens`에 이미 들어 있다. **확정** |
-| `retrieval: dict \| None` | RAG 1, 2 | 찾은 조각의 순위와 점수, 질문을 임베딩한 값(11-7). 1단계 후보, 넣은 조각의 원문 위치, 뺀 조각, 인용(12-5). 3장의 색인이면 조각마다 기준 글의 지문 `base`(13-2). 합치기 전의 순위 `lanes`(17-8), 다듬기의 기록 `steps`와 후보마다의 `wide`(18-5). **확정** |
+| `retrieval: dict \| None` | RAG 1, 2 | 찾은 조각의 순위와 점수, 질문을 임베딩한 값(11-7). 1단계 후보, 넣은 조각의 원문 위치, 뺀 조각, 인용(12-5). 3장의 색인이면 조각마다 기준 글의 지문 `base`(13-2). 합치기 전의 순위 `lanes`(17-8), 다듬기의 기록 `steps`와 후보마다의 `wide`(18-5). 확인한 인용, 캐시, 도구로 찾은 것 `searches`(19-6). **확정** |
+| `blocks: list[dict]` | RAG 9 | 답의 글 블록과 그 글에 붙은 인용의 번호(19-3). **확정** |
 
 **도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과. 실패면 `null`). `result`에는 결과에 있는 `order_id, status, refundable, how, amount, confirmed, refund_id, already`를, `list_orders`면 `orders`(찾은 주문번호의 목록)와 `more`를 남긴다. 상품 이름처럼 남이 쓴 글은 남기지 않는다. 실행하지 않은 요청(`repeated`, `skipped`)도 한 칸이다. **확정**
 
@@ -2009,15 +2100,15 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 ## 다음 과정이 더할 자리
 
-RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 8장까지 확정되었다(11-1~18-7).
+RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 9장까지 확정되었다(11-1~19-6).
 
 | 자리 | RAG가 더하는 것 | 에이전트가 더하는 것 | 이 과정에서 지킬 것 |
 |---|---|---|---|
 | 평가 대상(`TARGETS`) | `rag-v1`~ | `agent-v1`~ | 실행기가 도우미의 이름을 보고 갈라지지 않는다 |
-| `Answer` | `retrieval`(찾은 조각과 점수, 임베딩의 값), `blocks`(인용) | `task_id`, `stop`(멈춘 이유) | 실행기는 모르는 칸도 그대로 적는다. 새 칸에는 기본값이 있다 |
+| `Answer` | `retrieval`(찾은 조각과 점수, 임베딩의 값), `blocks`(인용, 19-6에서 확정) | `task_id`, `stop`(멈춘 이유) | 실행기는 모르는 칸도 그대로 적는다. 새 칸에는 기본값이 있다 |
 | `settings()`와 `meta` | 색인의 이름과 판, 평가셋의 판(`evalset_version`, 12-8에서 확정) | 도구 정의의 지문, 작업의 상한 | 결과를 바꾸는 것은 모두 `settings()`에 있다 |
 | `Session` | 문서를 볼 권한도 세션에서 정한다 | 그대로 쓴다 | 권한의 근거는 `Session` 하나다. 역할(`role`)은 RAG 7장에서 더했다 |
-| 도구 | 검색 도구 `search_docs` | 도구 등록부(정의·위험 등급·실행 함수) | 정의(`TOOLS`), 쓰기 목록(`WRITES`), 실행(`run_tool`)이 나뉘어 있다 |
+| 도구 | 검색 도구 `search_docs`(19-5에서 확정. `extra`로 꽂는다) | 도구 등록부(정의·위험 등급·실행 함수) | 정의(`TOOLS`), 쓰기 목록(`WRITES`), 실행(`run_tool`)이 나뉘어 있다 |
 | 승인(`Pending`, `Approve`) | | 중단했다가 다시 묻기 | `approve`는 매개변수로 들어온다. 도구가 화면을 부르지 않는다 |
 | 단계 기록 | 검색 단계 | 경로 기록 `evals/paths/` | 단계마다 `attempt`와 `round`가 있다 |
 
@@ -2052,4 +2143,7 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | 11-6 `Hit.score`는 코사인 유사도다 | RAG 7장 | 순위를 합친 점수와 BM25의 점수는 뜻과 크기가 다르다 | `method`가 `vector`이면 그대로다. 코사인 유사도는 `lanes`의 `vector`에 있다(17-7) |
 | 12-5 `dropped`는 언제나 빈 목록이다 | RAG 8장 | 넣는 양에 상한이 생긴다. 뺀 것을 적지 않으면 순위에서 밀린 것과 구별할 수 없다 | `rag-v1`~`rag-v7`은 그대로 비어 있다. 모양에서 `rank`와 `score`는 뺀다(18-5) |
 | 11-7 이번 질문의 글만으로 찾는다 | RAG 8장 | "그건 교환도 되나요?"만으로는 찾을 수 없다 | `rag-v8`만 앞 대화를 본다. 답하는 모델이 받는 질문은 그대로다(18-5) |
+| 1장의 `<검색자료>` 태그와 "답 끝에 조항을 적는다" | RAG 9장 | 모델이 적은 조항 이름은 넣은 글과 이어져 있지 않다. 어느 말의 근거인지도 알 수 없다 | `rag-v1`~`rag-v8`은 그대로다. `rag-v9`부터 `search_result`로 넣고 인용은 API가 붙인다(19-2, 19-3) |
+| 6-4 턴의 도구는 `tools.TOOLS`가 전부다 | RAG 9장 | 문서 찾기는 RAG 도우미만 쓴다. 목록에 더하면 v6의 요청이 달라진다 | `TOOLS`와 `WRITES`는 그대로다. 그 턴에만 `extra`로 더한다(19-5) |
+| 17-8, 18-5 넣는 것은 순위대로다 | RAG 9장 | FAQ와 안내서가 규정보다 앞에 오면 규정과 다른 말로 답한다 | `rag-v9`만 규정에 자리를 하나 준다. 넣는 수는 같다(19-2) |
 | 4-8 `leaks.py`는 저장소 맨 위의 `*.py`만 본다 | RAG 2장 | 프롬프트가 `rag/prompt.py`로 옮겨 갔다 | 맨 위의 파일은 그대로 보고 `rag/*.py`를 더한다 |
