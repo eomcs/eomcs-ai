@@ -13,7 +13,7 @@ import fakes
 import shop
 from agent import loop, paths
 from conversation import Conversation
-from tools import Session
+from tools import Session, refunds_of
 
 ORDER = "20261203-1188"
 SAID = [("list_orders", {"since": "2026-11-30", "until": "2026-12-06", "keyword": "패딩"}), ("calc_refund", {"order_id": ORDER, "reason": "단순 변심"}),
@@ -31,8 +31,9 @@ def main() -> None:
         shop.reset_db(Path(folder) / "shop.db")
         session = Session("C-1001", date(2026, 12, 9), db_path=Path(folder) / "shop.db")
         *_, reply = loop.stream_reply(Conversation(assistant.SYSTEM), "지난주에 산 패딩 환불해 주세요.", session=session, client=api.client(), approve=approve, path=path)
+        saved = len(refunds_of(session))                                 # 모델의 말이 아니라 데이터베이스에서 센다. 폴더가 지워지기 전에 읽는다
     print(paths.render(path))
-    print(f"\n고객이 본 글: {reply.text}\n멈춘 이유: {reply.stop} · 닿은 상한: {reply.limit}")
+    print(f"\n고객이 본 글: {reply.text}\n멈춘 이유: {reply.stop} · 닿은 상한: {reply.limit} · 접수된 환불: {saved}건")
 
 
 if __name__ == "__main__":
