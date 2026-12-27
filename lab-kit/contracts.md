@@ -2049,6 +2049,9 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 - 꺼낸 것은 `Found.cached`가 참이고 임베딩과 다듬기의 값이 0이다. 기본값은 거짓이다.
 - 찾지 못한 것(예외)은 두지 않는다.
 - `forget(docs=None) -> int`. 그 문서가 든 결과를 지우고 지운 수를 돌려준다. 주지 않으면 모두 지운다.
+- `search()`는 언제나 `self.key(…)`로 열쇠를 만든다. 공격 도구가 이 메서드를 바꿔 끼워 칸을 하나 뺀다. 거치지 않으면 빼도 아무 일이 없어 막힌 것처럼 보인다.
+- `kept`는 지금 둔 결과의 모음이다. `len(kept)`가 둔 수이고, 비었으면 거짓이다.
+- `index`, `settings()`, `close()`는 `inner`의 것을 그대로 쓴다. `close()`는 안쪽 검색기가 연 저장소를 닫는다.
 
 ### 19-5. `rag/desk.py`: 도구 `search_docs`
 
@@ -2056,11 +2059,13 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 |---|---|
 | `DocSearch` | 입력. `query`(2~100자), `kind`(`RANK` 가운데 하나나 `null`), `product`(`HM-RN-2041` 모양이나 `null`). 다른 칸이 오면 실패다 |
 | `within` | `within(product, kind, docs) -> frozenset \| None`. 좁힐 문서. **상품 코드는 다른 상품의 안내서만 뺀다.** 규정은 남긴다 |
-| `Desk` | `Desk(search, policy)`. 한 턴의 도구. `tools`(정의), `names`, `progress`, `run(name, input, id, session) -> ToolRun`, `runs`(찾은 것의 목록) |
+| `Desk` | `Desk(search, policy)`. 한 턴의 도구. `tools`(정의), `names`, `progress`, `run(name, input, id, session) -> ToolRun`, `runs`(아래) |
 
 - 대상(고객, 판매자)과 고객 ID는 입력에 없다. `session`에서만 온다.
 - 결과는 `search_result`만 든 목록이거나 글 하나다. 찾은 것이 없을 때와 **찾지 못했을 때**(`is_error`)의 글이 다르다. 까닭은 모델에게 주지 않는다.
+- 찾지 못했을 때 도구 기록의 `error`는 `internal`이다(5-1과 같다). 잠깐의 실패라 되풀이로 세지 않는다.
 - 도구 기록에는 찾은 조각의 ID만 있고 글은 없다.
+- `runs`에는 찾을 때마다 넷짜리 튜플 하나를 더한다: `(입력, Found 또는 예외, 넣은 Hit의 목록, 상한 때문에 뺀 Hit의 목록)`. 입력은 검증한 `query, kind, product`다. 예외면 뒤의 두 목록이 비어 있다. 입력이 틀려 찾지 않았으면 더하지 않는다.
 - `ScopedSearch.search`와 `SteppedSearch.search`에 선택 인자 `within`을 더한다. 볼 수 있는 문서와 **겹치는 것만** 남긴다. 넓히지 못한다.
 
 `assistant.stream_reply()`에 기본값이 있는 인자 둘을 더한다. `lead`는 질문 앞에 둘 블록, `extra`는 그 턴에만 더하는 도구(`tools, names, progress, run`)다. 주지 않으면 v6과 똑같은 요청을 보낸다. 상한과 반복 막기는 `extra`의 도구에도 걸린다. **승인(`approve`)은 `extra`에 넘기지 않는다.** `tools.TOOLS`와 `tools.WRITES`는 그대로다.
