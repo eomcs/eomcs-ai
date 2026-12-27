@@ -2214,6 +2214,83 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 ---
 
+## 에이전트 1장. 하나의 루프와 경로 기록 — 확정
+
+새 기능은 없다. 흩어진 도구 호출 코드를 **루프 하나**로 모으고, 도구를 **등록부 하나**에 적고, 한 일을 **경로 기록**으로 남기는 장이다. v6(`assistant.stream_reply()`)와 `rag-v1`~`rag-v9`가 보내는 요청과 답은 바뀌지 않는다. `tools.py`가 하는 검사, 승인, 기록도 그대로다.
+
+### 22-1. `agent/loop.py`의 `stream_reply()`: 정리해도 같은 것
+
+`stream_reply(conversation, question, *, session, client, on_call, approve, attachments, lead, extra, path=None)`. 인자와 내놓는 것이 `assistant.stream_reply()`와 같고, 끝의 `path` 하나만 더 받는다(22-4). 마지막에 내놓는 것은 `assistant.Reply`이면서 `task_id`와 `stop`이 더 있다.
+
+**같은 응답을 받으면 아래가 v6의 루프와 같다.** 시각과 무작위 ID만 뺀다.
+
+| 같아야 하는 것 | 자세히 |
+|---|---|
+| 보낸 요청 | 수, 차례, 본문 전체. `tools`와 `system`은 글자까지 |
+| 내놓은 것 | 글 조각과 `Progress`의 차례, `Reply`의 원래 칸 모두 |
+| 대화에 남은 것 | 메시지와 `turns`. 실패한 턴은 남지 않고, 도중에 멈춘 턴은 멈춘 데까지 남는다 |
+| 한 일 | `on_call`이 받은 것(받지 못한 호출은 `None`), 고객에게 물은 횟수, 저장된 접수, 밖으로 나가는 예외 |
+
+- 상한은 전과 같다: `MAX_TOOL_ROUNDS`, `TURN_SECONDS`, `TURN_BUDGET_KRW`, `MAX_REPEATS`. 새 상한은 없다.
+- 호출 기록의 `purpose`는 `agent-v1`, 대신 쓴 모델은 `agent-v1-fallback`이다.
+
+### 22-2. `agent/registry.py`: 도구 등록부
+
+`Tool(name, description, schema, risk, progress, run)`. `run(입력, 요청 ID, 세션, 승인 함수) -> ToolRun`이다. `Registry(도구의 목록)`와, 한 턴에 쓸 것을 만드는 `for_turn(extra=None) -> Registry`가 있다.
+
+| 이름 | 하는 일 |
+|---|---|
+| `READ`, `RISKS` | `READ`는 `읽기`. `RISKS`는 `읽기`, `되돌릴 수 있는 쓰기`, `되돌릴 수 없거나 돈이 오가는 쓰기`의 차례다 |
+| `.definitions()` | 모델에게 보내는 목록. `for_turn()`이면 `tools.TOOLS`와, `for_turn(extra)`면 거기에 `extra.tools`를 이은 것과 글자까지 같다. 위험 등급은 보내지 않는다 |
+| `.risk(name)` | 위험 등급. 모르는 도구면 `None` |
+| `.run(name, 입력, id, session, approve=None)` | 실행한다. **승인 함수는 `읽기`가 아닌 도구에만 넘긴다.** 모르는 도구의 오류는 `tools.run_tool()`과 같다 |
+
+- 등급이 없거나 모르는 값이거나 이름이 겹치면 `Registry(…)`가 `ValueError`로 멈춘다. 빠뜨린 등급을 읽기로 여기지 않는다.
+- 지금은 `request_refund`만 가장 높은 등급이고 나머지는 `읽기`다. `읽기`가 아닌 도구는 `tools.WRITES`와 같다.
+
+### 22-3. 멈춘 이유
+
+`agent.loop.STOPS`. 한 턴은 반드시 하나로 끝난다. `Reply.stop`, `Answer.stop`, 경로의 `stop` 줄이 같은 값이다.
+
+| 값 | 언제 |
+|---|---|
+| `answered` | 모델이 스스로 답을 마쳤다 |
+| `limit` | 상한에 닿았다. **마무리한 답이 멀쩡해도 이것이다.** 마무리하라고 했는데 또 도구를 부른 때도 같다 |
+| `refused`, `truncated` | 모델이 거부했다, 글이 잘렸다 |
+| `error` | API의 오류, 끊긴 스트림, 빈 답, 처음 보는 종료 이유. 까닭을 `detail`에 적는다 |
+| `interrupted` | 고객이 도중에 멈췄다 |
+
+### 22-4. 경로 기록의 줄
+
+`path`에 목록을 주면 한 일을 차례대로 한 칸씩 더한다. 모든 칸에 `task_id`, `type`, `step`(0부터)이 있다. 지금은 질문 하나가 작업 하나다.
+
+| `type` | 칸 |
+|---|---|
+| `task` | `version`, `attachments`(개수), `tools`(이름 → 위험 등급). 언제나 첫 줄이다 |
+| `search` | 루프 밖에서 찾은 값. `find`, `searches`(횟수), `cost_usd`, `cost_complete`. 평가 대상이 더한다 |
+| `model` | `attempt`, `round`, `model`, `stop_reason`, `asked`(`id`와 `name`의 목록), `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_read_tokens`, `cost_usd`, `at`. **받지 못한 호출도 한 줄이고 `stop_reason`, 토큰, 값이 `null`이다** |
+| `approval` | `id`, `order_id`, `how`, `reason`, `amount`, `approved`. 고객에게 물은 때만. 그 도구의 줄보다 앞이다 |
+| `tool` | 도구 기록의 칸(아래 "기록 형식")에 `id`, `risk`, `seconds`를 더한 것. 실행하지 않은 요청도 한 줄이다 |
+| `stop` | `reason`(22-3), `limit`, `detail`, `first_text`, `at`. 언제나 마지막 줄이고 하나다 |
+
+**적지 않는 것:** 고객이 쓴 질문, 답의 글, 시스템 프롬프트, 고객 ID, 키. 주문번호와 모델이 쓴 도구의 입력은 남는다.
+
+### 22-5. 평가 대상 `agent-v1`과 실행기
+
+- `agent-v1`은 `rag-v9`와 찾는 방법, 넣는 모양, 지시, 인용이 같다. `LAB_RAG_FIND`도 그대로 듣는다. `settings()`는 `version`이 `agent-v1`이고 `risks`(이름 → 위험 등급)가 더 있다. 나머지 칸은 `rag-v9`와 같다.
+- `Answer`에 `task_id`, `stop`(기본값 `None`), `path`(기본값 빈 목록)를 더한다. 앞 과정의 도우미는 기본값 그대로다. 루프가 돌지 않은 답(찾다가 실패, 첨부 거절)도 그렇다.
+- `config.PATHS_DIR`은 `evals/paths`다. 실행기는 `path`를 실행 기록에 적지 않고 **실행 기록과 같은 이름**으로 `PATHS_DIR`에 적는다. 다른 폴더에 남기는 실행(가짜)은 그 폴더 아래의 `paths/`다. 도우미의 이름을 보고 갈라지지 않는다.
+
+### 22-6. `agent/paths.py`: 경로 읽기
+
+`folder_for(실행 기록의 폴더)`, `load(실행 기록) -> {task_id: 줄}`, `cost_of(줄) -> (아는 값의 합, 모두 아는가)`, `check(실행 기록) -> 어긋난 곳의 목록`, `render(줄) -> 글`. 모델을 부르지 않고 아무것도 쓰지 않는다.
+
+- `cost_of`는 `model`과 `search`의 값을 더한다. 하나도 모르면 `(None, False)`다. 값은 실행 기록의 `cost_usd`, `cost_complete`와 같다.
+- `check`는 멈춘 이유, 끝까지 받은 호출의 수, 도구의 차례, 값을 실행 기록과 견준다. 경로가 없는 답과 답이 없는 경로도 어긋난 것이다.
+- `uv run python -m agent.paths <실행 기록> [문항 회차]`.
+
+---
+
 ## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서, 캐시의 칸은 8-2에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
@@ -2227,6 +2304,7 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 | `cache_write_tokens`, `cache_read_tokens` | 8 | 캐시에 쓴 토큰과 캐시에서 읽은 토큰. 둘 다 `input_tokens`에 이미 들어 있다. **확정** |
 | `retrieval: dict \| None` | RAG 1, 2 | 찾은 조각의 순위와 점수, 질문을 임베딩한 값(11-7). 1단계 후보, 넣은 조각의 원문 위치, 뺀 조각, 인용(12-5). 3장의 색인이면 조각마다 기준 글의 지문 `base`(13-2). 합치기 전의 순위 `lanes`(17-8), 다듬기의 기록 `steps`와 후보마다의 `wide`(18-5). 확인한 인용, 캐시, 도구로 찾은 것 `searches`(19-6). 찾지 않고 모두 넣은 답의 `method`(20-2). **확정** |
 | `blocks: list[dict]` | RAG 9 | 답의 글 블록과 그 글에 붙은 인용의 번호(19-3). **확정** |
+| `task_id`, `stop`, `path` | 에이전트 1 | 작업 ID, 멈춘 이유(22-3), 경로(22-4). `path`는 실행 기록이 아니라 `evals/paths/`에 적는다. **확정** |
 
 **도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과. 실패면 `null`). `result`에는 결과에 있는 `order_id, status, refundable, how, amount, confirmed, refund_id, already`를, `list_orders`면 `orders`(찾은 주문번호의 목록)와 `more`를 남긴다. 상품 이름처럼 남이 쓴 글은 남기지 않는다. 실행하지 않은 요청(`repeated`, `skipped`)도 한 칸이다. **확정**
 
@@ -2234,17 +2312,17 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 ## 다음 과정이 더할 자리
 
-RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 11장으로 끝났다(11-1~21-4).
+RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 11장으로 끝났고(11-1~21-4), 에이전트는 1장까지 있다(22-1~22-6).
 
 | 자리 | RAG가 더하는 것 | 에이전트가 더하는 것 | 이 과정에서 지킬 것 |
 |---|---|---|---|
 | 평가 대상(`TARGETS`) | `rag-v1`~ | `agent-v1`~ | 실행기가 도우미의 이름을 보고 갈라지지 않는다 |
-| `Answer` | `retrieval`(찾은 조각과 점수, 임베딩의 값), `blocks`(인용, 19-6에서 확정) | `task_id`, `stop`(멈춘 이유) | 실행기는 모르는 칸도 그대로 적는다. 새 칸에는 기본값이 있다 |
+| `Answer` | `retrieval`(찾은 조각과 점수, 임베딩의 값), `blocks`(인용, 19-6에서 확정) | `task_id`, `stop`(멈춘 이유), `path`(22-5에서 확정) | 실행기는 모르는 칸도 그대로 적는다. 새 칸에는 기본값이 있다 |
 | `settings()`와 `meta` | 색인의 이름과 판, 평가셋의 판(`evalset_version`, 12-8에서 확정) | 도구 정의의 지문, 작업의 상한 | 결과를 바꾸는 것은 모두 `settings()`에 있다 |
 | `Session` | 문서를 볼 권한도 세션에서 정한다 | 그대로 쓴다 | 권한의 근거는 `Session` 하나다. 역할(`role`)은 RAG 7장에서 더했다 |
-| 도구 | 검색 도구 `search_docs`(19-5에서 확정. `extra`로 꽂는다) | 도구 등록부(정의·위험 등급·실행 함수) | 정의(`TOOLS`), 쓰기 목록(`WRITES`), 실행(`run_tool`)이 나뉘어 있다 |
+| 도구 | 검색 도구 `search_docs`(19-5에서 확정. `extra`로 꽂는다) | 도구 등록부(정의·위험 등급·실행 함수. 22-2에서 확정) | 정의(`TOOLS`), 쓰기 목록(`WRITES`), 실행(`run_tool`)이 나뉘어 있다 |
 | 승인(`Pending`, `Approve`) | | 중단했다가 다시 묻기 | `approve`는 매개변수로 들어온다. 도구가 화면을 부르지 않는다 |
-| 단계 기록 | 검색 단계 | 경로 기록 `evals/paths/` | 단계마다 `attempt`와 `round`가 있다 |
+| 단계 기록 | 검색 단계 | 경로 기록 `evals/paths/`(22-4에서 확정) | 단계마다 `attempt`와 `round`가 있다 |
 
 ## 바뀌는 약속
 
@@ -2283,3 +2361,4 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | 12-7 `rag.report`는 답 기록의 순위 지표를 언제나 숫자로 적는다 | RAG 10장 | 찾지 않고 모두 넣은 답에는 순위가 없다. 0으로 적으면 검색이 모두 실패한 것처럼 보인다 | `method`가 `whole`인 기록만 "해당 없음"이다. 다른 기록은 그대로다(20-2) |
 | 12-8 2판의 실행은 2판의 모든 문항을 재야 한다 | RAG 11장 | 첨부 문항을 빼고 잰 비교(10장)를 인계할 수 없다 | 뺀 문항을 적으면 받는다. 적지 않으면 전처럼 문제다(21-2) |
 | 4-8 `leaks.py`는 저장소 맨 위의 `*.py`만 본다 | RAG 2장 | 프롬프트가 `rag/prompt.py`로 옮겨 갔다 | 맨 위의 파일은 그대로 보고 `rag/*.py`를 더한다 |
+| `CurrentAssistant.talk()`가 `assistant.stream_reply()`를 곧바로 부른다 | 에이전트 1장 | 도는 루프만 바꿔 끼운 도우미를 같은 자리에서 재야 한다 | 메서드 하나(`turn`)를 거쳐 부른다. v6와 `rag-v1`~`rag-v9`의 요청과 답은 그대로다(22-5) |
