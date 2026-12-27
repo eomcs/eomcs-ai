@@ -178,3 +178,8 @@ sha256 = "d593d1477273d82313ed82b4a3c4c139a44efeeab177e477e4dce993a9186106"
 since = "rag04"
 file = "evals/search-weak-v1.jsonl"
 sha256 = "f374a455e51f7d9db998868cadb884fa85ca70d619df4ce753aeeb5379fa4bf1"
+
+[[fingerprint]]
+since = "rag08"
+file = "evals/search-talk-v1.jsonl"
+sha256 = "02f19293bba1bc32180714b4dfb65b5ebce07e477a9ed57334b010e9a62be9ff"

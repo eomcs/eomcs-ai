@@ -1888,6 +1888,108 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 ---
 
+## RAG 8장. 리랭킹과 질문 다듬기 — 확정
+
+`rag-v7`의 앞뒤에 단계를 더하고, 근거가 어느 단계에서 빠졌는지 나누는 장이다. **색인은 `rag-v6` 그대로다.** 아무 단계도 더하지 않은 `rag-v8`은 `rag-v7`과 같은 것을 찾는다. `rag-v1`~`rag-v7`의 색인, 검색의 결과와 기록은 바뀌지 않는다.
+
+리랭킹(`rerank`)과 여러 표현으로 찾기(`multi`)는 **재어 보고 정하는 단계**다. 이 문서는 그 자리만 정하고 필수 테스트는 확인하지 않는다. 채택하지 않으면 지운다. 약속은 교재 8장 6절에 있고 테스트는 교재가 준 `rag08/test_tried.py`다.
+
+### 18-1. `config.py`에 더하는 것
+
+| 이름 | 기본값 | 환경 변수 | 뜻 |
+|---|---|---|---|
+| `RAG_STEPS` | 빈 글(고른 뒤에 바꾼다) | `LAB_RAG_STEPS` | 더하는 단계. `talk`, `hyde`를 `+`로 잇는다. 빈 글과 `none`은 더하지 않는다 |
+| `RAG_POOL` | 50 | `LAB_RAG_POOL` | `rag-v8`이 기록에 남기는 1단계 후보의 수 |
+| `RAG_BUDGET` | 2000 | `LAB_RAG_BUDGET` | `rag-v8`이 모델에게 넣는 자료의 상한(글자) |
+| `REWRITER` | `file` | `LAB_REWRITER` | 질문을 다듬는 곳. `file` 또는 `llm` |
+| `REWRITE_DIR` | `data/rewrites` | | 미리 다듬어 둔 질문. 줄마다 `kind, input, output` |
+| `REWRITE_TIMEOUT_SECONDS` | 5 | | 다듬는 호출을 기다리는 시간 |
+
+모두 부를 때마다 읽는다. 색인의 판에 들어가지 않는다.
+
+### 18-2. `rag/widen.py`에 더하는 것
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `whole` | `whole(chunk) -> Chunk`. 이 조각을 골랐을 때 `widen()`이 넣을 단위. `parent`가 없으면 그대로다 |
+| `fit` | `fit(given, budget) -> (넣을 것, 빼는 것)`. 순위대로 담다가 상한을 넘기는 단위는 **통째로** 뺀다. 가운데를 자르지 않는다. 그다음 단위가 들어가면 넣는다 |
+
+### 18-3. `rag/rewrite.py`: 질문 다듬기
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `INSTRUCTIONS` | 종류 → 다듬는 호출의 시스템 프롬프트. 사람이 쓴다 |
+| `said(question, history=()) -> str` | 다듬는 모델에게 보내는 글이자 파일의 열쇠. 앞 대화마다 `고객: …`, `도우미: …`, 마지막 줄은 `마지막 질문: …` |
+| `Rewritten` | `kind, outputs, error, seconds, input_tokens, output_tokens, cost_usd, search`와 `record() -> dict`(같은 칸). 다듬지 못했으면 `outputs`가 빈 목록이고 `error`가 있다. 모르는 값은 `None`이다 |
+| `rewrite(kind, question, history=(), *, rewriter) -> Rewritten` | 한 번 다듬는다. **오류를 던지지 않는다** |
+| `FileRewriter`, `LlmRewriter`, `make_rewriter()` | `name`과 `ask(kind, text) -> (JSON 글, {input_tokens, output_tokens, cost_usd})`. 파일에 없으면 `LookupError`. 모르는 `REWRITER`면 `ValueError` |
+
+- 받는 모양(구조화 출력): `talk`는 `{"question": 글, "search": 참거짓}`, `hyde`는 `{"passage": 글}`. 모양이 다르거나 빈 글이면 실패다.
+- `talk`의 결과에 질문과 앞 대화에 없는 숫자가 있으면 버린다. `hyde`는 원래 지어낸 글이라 막지 않는다.
+- 미리 만들어 둔 것은 토큰과 비용이 `None`이다. 실패해도 값을 냈으면 비용을 남긴다.
+- `llm`은 `REWRITE_TIMEOUT_SECONDS`만 기다리고 다시 부르지 않는다.
+- `uv run python -m rag.rewrite <종류> "질문"`, `uv run python -m rag.rewrite <종류> --time 10`.
+
+### 18-4. `rag/stepped.py`의 `SteppedSearch`
+
+`SteppedSearch(inner, steps=None, *, rewriter=None)`. `inner`는 17-7의 `ScopedSearch`, `steps`를 주지 않으면 `RAG_STEPS`다. 모르는 단계면 `ValueError`. `open_search("rag-v8", steps=…)`가 이것을 준다.
+
+`search(query, k, *, session, policy, history=()) -> Found`. **찾는 일은 모두 `inner`가 한다.** 저장소를 직접 부르지 않고, 받은 `session`과 `policy`를 그대로 넘긴다. 다듬은 글은 볼 수 있는 문서를 바꾸지 못한다.
+
+- 차례는 `talk` → `hyde`다. 적은 차례와 상관없다.
+- `talk`: 앞 대화가 있을 때만 부른다. 다시 쓴 질문으로 찾는다. `search` 값은 기록에 적기만 하고 따르지 않는다.
+- `hyde`: 의미 검색에 질문 대신 가상 답을 쓴다. `kind="document"`로 임베딩한다. 키워드 검색은 (다시 쓴) 질문으로 한다.
+- 다듬지 못하면 원래 질문으로 찾는다. 권한을 확인하지 못했을 때(`SearchStopped`)와 다르다.
+- `ScopedSearch.search`에 선택 인자 `meaning`(의미 검색에 대신 쓸 글)과 `each`(두 검색에서 가져올 수)를 더한다. 주지 않으면 17-7과 같다.
+- `Found`에 기본값이 `None`인 `first`(다시 순위를 매기기 전의 후보), `steps`와, 기본값이 0인 `steps_cost_usd`(다듬는 데 든 값. 하나라도 모르면 `None`)를 더한다. `query`는 고객이 쓴 질문이다.
+- `steps`: `asked`(찾는 데 쓴 질문), `rewrites`(`record()`의 목록), `rerank`(없으면 `None`), `seconds`(`rewrite, search, rerank`).
+- `settings()`에 `steps`(목록), `budget`, `rewriter`(단계가 있을 때)를 더한다.
+
+### 18-5. 도우미와 기록
+
+| 무엇 | 약속 |
+|---|---|
+| 평가 대상 `rag-v8` | 세션과 규칙은 `rag-v7`과 같다. 요청의 앞 대화를 `history`로 넘긴다. **답하는 모델에게는 고객이 쓴 질문을 준다.** 다시 쓴 질문도 가상 답도 넣지 않는다 |
+| 넣는 것 | `widen()` 뒤에 `fit(…, RAG_BUDGET)`. `rag-v7`까지는 상한이 없다 |
+| `retrieval`에 더하는 것 | `steps`(18-4). 후보마다 `wide`: 그 조각을 골랐을 때 넣을 범위(`[시작, 끝]`, 모르면 `None`). `dropped`: 상한 때문에 뺀 단위의 `id, doc, ver, where, span`. 다시 순위를 매겼으면 `reranked`: 조각 ID의 차례. **`candidates`의 차례는 언제나 1단계의 것이다** |
+| `settings()`의 `candidates` | `rag-v8`은 `RAG_POOL` |
+| 비용과 시간 | 답의 비용에 다듬는 값을 더한다. 모르면 `cost_complete`가 거짓이다. 시간에는 다듬는 시간이 들어간다 |
+| `rag.report`의 순위 지표 | `reranked`가 있으면 그 차례로 센다 |
+| `SearchCase.history` | 앞의 대화(`Turn`의 목록). 기본값은 빈 목록이다. 앞 장의 평가셋은 그대로 읽힌다 |
+| `rag.search_run` | `rag-v8`에 `--steps`. 다른 도우미에 주면 0이 아닌 값으로 끝난다. 문항의 `history`는 `rag-v8`에만 넘긴다 |
+
+### 18-6. `rag/trace.py`: 근거를 단계마다 따라가기
+
+| 이름 | 서명과 뜻 |
+|---|---|
+| `cause(found, picked, given, direct) -> str` | 근거 하나의 판정. 넷은 참, 거짓, `None`(모름)이다. `found`는 후보에, `picked`는 고른 `k`개에(둘 다 넓힌 범위로), `given`은 실제 입력에, `direct`는 앞의 `k`개 조각에 그대로 있었는가 |
+| `trace(groups, found, library, k) -> list[str]` | `groups`는 필수 근거의 묶음, `found`는 기록의 `retrieval`. 묶음마다 판정 하나 |
+| `render(path) -> str` | 기록 하나의 표. 판정마다 **근거의 건수와 답의 수를 따로** 적는다. 답 실행이면 "넣었지만 잘못 답함"도 센다. 개발용만 보인다 |
+
+| 판정 | 언제 |
+|---|---|
+| `있음` | 실제 입력에 있다 |
+| `복구` | 실제 입력에 있는데, 앞의 `k`개 조각에는 그대로 없었다 |
+| `입력에서 빠짐` | 고른 단위(`context`와 `dropped`)에는 있었다 |
+| `순위에서 밀림` | 후보를 넓히면 있는데 고른 단위에는 없다 |
+| `1단계에서 놓침` | 후보를 넓혀도 없다 |
+| `확인 못 함` | 기록으로 알 수 없다(`wide`가 없는 앞 장의 기록, 판이 다름, 실패한 검색) |
+
+위에서부터 먼저 맞는 것이다. 실제 입력에 있는 근거에는 빠진 까닭을 찾지 않는다. 모르는 것을 어느 단계의 탓으로 돌리지 않는다.
+
+### 18-7. `rag/gains.py`: 더한 단계 견주기
+
+`gains(paths, *, holdout=False) -> str`과 `uv run python -m rag.gains A B … [--holdout]`. `rag-v8`의 검색 기록마다 한 줄이다: 더한 단계, **1단계 후보에 모두**(넓힌 범위로), 넣은 것에 모두(전체, `원문`, `바꿔 씀`), 다듬기·찾기·다시 매기기의 시간(중앙값), 질문 하나의 값, **되돌아간 질문**, 실행 ID.
+
+- "되돌아간 질문"은 단계 하나라도 하지 못해 원래 질문이나 1단계의 차례로 답한 문항의 수다. 찾지 못한 문항도 센다.
+- 미리 만들어 둔 것으로 잰 시간과 값은 `모름`이다. 0이 아니다.
+- 첫 기록과 견주어 얻은 문항과 잃은 문항의 ID를 적는다.
+- 더한 단계, 다듬는 곳, 리랭커, 상한, 합치기, 후보의 수 말고 하나라도 다르거나 검색 평가셋이 다르거나 `rag-v8`의 기록이 아니면 `ValueError`다.
+- 기본은 개발용만이다. `--holdout`은 집계만 보이고 문항의 ID를 적지 않는다. 어느 것이 낫다고 쓰지 않는다.
+- `rag.compare`의 "다른 것"에 `더한 단계`, `다듬는 곳`, `리랭커`, `상한`을 더한다.
+
+---
+
 ## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서, 캐시의 칸은 8-2에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
@@ -1899,7 +2001,7 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 | `confirms`, `added` | 6 | 확인 화면이 물은 것과 결정, 새로 저장된 행. 기본값은 `None`(기록하지 않았다)이고, 평가 대상은 없으면 빈 목록을 **명시적으로** 넣는다. **확정** |
 | `citations: list[str]` | 7 | 답에 붙은 쪽 출처. **확정** |
 | `cache_write_tokens`, `cache_read_tokens` | 8 | 캐시에 쓴 토큰과 캐시에서 읽은 토큰. 둘 다 `input_tokens`에 이미 들어 있다. **확정** |
-| `retrieval: dict \| None` | RAG 1, 2 | 찾은 조각의 순위와 점수, 질문을 임베딩한 값(11-7). 1단계 후보, 넣은 조각의 원문 위치, 뺀 조각, 인용(12-5). 3장의 색인이면 조각마다 기준 글의 지문 `base`(13-2). **확정** |
+| `retrieval: dict \| None` | RAG 1, 2 | 찾은 조각의 순위와 점수, 질문을 임베딩한 값(11-7). 1단계 후보, 넣은 조각의 원문 위치, 뺀 조각, 인용(12-5). 3장의 색인이면 조각마다 기준 글의 지문 `base`(13-2). 합치기 전의 순위 `lanes`(17-8), 다듬기의 기록 `steps`와 후보마다의 `wide`(18-5). **확정** |
 
 **도구 기록**(`tool_calls`의 한 칸): `name, input, error`(성공이면 `null`), 6장부터 `attempt, round, result`(대조에 쓸 칸만 고른 결과. 실패면 `null`). `result`에는 결과에 있는 `order_id, status, refundable, how, amount, confirmed, refund_id, already`를, `list_orders`면 `orders`(찾은 주문번호의 목록)와 `more`를 남긴다. 상품 이름처럼 남이 쓴 글은 남기지 않는다. 실행하지 않은 요청(`repeated`, `skipped`)도 한 칸이다. **확정**
 
@@ -1907,7 +2009,7 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 ## 다음 과정이 더할 자리
 
-RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 7장까지 확정되었다(11-1~17-9).
+RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 8장까지 확정되었다(11-1~18-7).
 
 | 자리 | RAG가 더하는 것 | 에이전트가 더하는 것 | 이 과정에서 지킬 것 |
 |---|---|---|---|
@@ -1948,4 +2050,6 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | 11-6 `search(query, k)`는 누가 묻는지 모른다 | RAG 7장 | 판매자용과 본인용 문서가 한 색인에 들어온다. 누구인지 모르고 찾으면 모두에게 보인다 | `rag-v6`부터 `session`과 `policy`를 꼭 받는다(17-7). `rag-v1`~`rag-v5`는 고객용 문서만 든 색인이라 그대로다 |
 | 13-8 도우미의 이름은 색인의 이름이다 | RAG 7장 | `rag-v6`과 `rag-v7`은 찾는 방법만 다르다. 같은 색인을 써야 방법의 차이만 잰다 | 기록의 `target`은 도우미, `retrieval.index`는 색인의 이름이다(17-8) |
 | 11-6 `Hit.score`는 코사인 유사도다 | RAG 7장 | 순위를 합친 점수와 BM25의 점수는 뜻과 크기가 다르다 | `method`가 `vector`이면 그대로다. 코사인 유사도는 `lanes`의 `vector`에 있다(17-7) |
+| 12-5 `dropped`는 언제나 빈 목록이다 | RAG 8장 | 넣는 양에 상한이 생긴다. 뺀 것을 적지 않으면 순위에서 밀린 것과 구별할 수 없다 | `rag-v1`~`rag-v7`은 그대로 비어 있다. 모양에서 `rank`와 `score`는 뺀다(18-5) |
+| 11-7 이번 질문의 글만으로 찾는다 | RAG 8장 | "그건 교환도 되나요?"만으로는 찾을 수 없다 | `rag-v8`만 앞 대화를 본다. 답하는 모델이 받는 질문은 그대로다(18-5) |
 | 4-8 `leaks.py`는 저장소 맨 위의 `*.py`만 본다 | RAG 2장 | 프롬프트가 `rag/prompt.py`로 옮겨 갔다 | 맨 위의 파일은 그대로 보고 `rag/*.py`를 더한다 |
