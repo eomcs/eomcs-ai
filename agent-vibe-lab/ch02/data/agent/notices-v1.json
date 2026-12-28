@@ -1,0 +1,8 @@
+{"about": "9장에서 연결할 판매자 공지. 2장에서는 정답 근거를 적는 데만 쓴다. audience가 판매자이면 판매자만 읽는다",
+ "notices": [
+  {"id": "M01", "ver": "5d2286", "seller": "SL-102", "seller_name": "달리기공방", "audience": "고객", "title": "연말 휴무와 출고 일정", "paragraphs": ["한 해 동안 달리기공방을 아껴 주셔서 감사합니다.", "12월 26일부터 1월 2일까지 쉽니다. 이 기간에 들어온 주문과 교환은 1월 5일부터 차례로 보내 드립니다."]},
+  {"id": "M02", "ver": "62d3ac", "seller": "SL-101", "seller_name": "포근상회", "audience": "고객", "title": "니트 재입고 안내", "paragraphs": ["울 니트 HM-KN-3302 네이비 M은 1월 둘째 주에 다시 들어옵니다. 그 전에는 네이비 M으로 교환할 수 없습니다."]},
+  {"id": "M03", "ver": "9a036b", "seller": null, "seller_name": "하루마켓", "audience": "판매자", "title": "1월 정산 일정 변경", "paragraphs": ["2027년 1월부터 정산일이 매주 수요일로 바뀝니다."]},
+  {"id": "M04", "ver": "9c81a3", "seller": null, "seller_name": "하루마켓", "audience": "판매자", "title": "연말 휴무 등록", "paragraphs": ["연말 휴무는 12월 20일까지 판매자 센터에서 등록합니다."]},
+  {"id": "M05", "ver": "be0d0d", "seller": "SL-103", "seller_name": "주방하루", "audience": "고객", "title": "전기포트 무상 점검", "paragraphs": ["HM-KT-1150 전기포트의 전원 버튼을 무료로 점검해 드립니다. 1월 31일까지 신청해 주세요."]}
+ ]}

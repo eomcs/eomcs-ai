@@ -188,3 +188,38 @@ sha256 = "02f19293bba1bc32180714b4dfb65b5ebce07e477a9ed57334b010e9a62be9ff"
 since = "rag11"
 file = "evals/sealed-rag.jsonl"
 sha256 = "e29f3704cc333d7ab6ac864165ea47345be8568009f456aa6e732910caa86fe7"
+
+[[fingerprint]]
+since = "agent02"
+file = "evals/tasks-v1.jsonl"
+sha256 = "a331f56adcceec17f47dc4ee6dc1608f2a63c6715514eda801f098dbaeff7847"
+
+[[fingerprint]]
+since = "agent02"
+file = "evals/multi-v1.jsonl"
+sha256 = "adfcaa9dd609277cf5cbacfcfae7256298d7caa3ed39efa062b958fa987f2877"
+
+[[fingerprint]]
+since = "agent02"
+file = "data/agent/shop-agent.sql"
+sha256 = "fbc666c3c86ddc7a80b528b95369f8bc9c4ebfc1a4cf83360ff16ab84affe5ec"
+
+[[fingerprint]]
+since = "agent02"
+file = "data/agent/notices-v1.json"
+sha256 = "bd4e920a30ee39c1f1ebd44e7e9b9b91de321acc5c59b5095d5933c1172c908f"
+
+[[fingerprint]]
+since = "agent02"
+file = "data/agent/desk-rules.md"
+sha256 = "369d90acbefb7b0b26eb11b3f19c60d6c70262e2568f9632607af3f8331faa86"
+
+[[fingerprint]]
+since = "agent02"
+file = "data/agent/customer-v1.md"
+sha256 = "a659264240c060f8f1a71f73d56cf259aa02b0e2ce1b06cfd765490131b67490"
+
+[[fingerprint]]
+since = "agent02"
+file = "data/agent/fake-plays.jsonl"
+sha256 = "be8ffb8897f1c47f4888d3740567cdb218b21406c83d0f7603644a4d9b8ba3d9"
