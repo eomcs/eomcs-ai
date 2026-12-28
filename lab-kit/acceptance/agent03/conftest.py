@@ -69,5 +69,14 @@ def shop(tmp_path):
 
 
 @pytest.fixture
+def plain_shop(shop):
+    """앞 과정의 데이터(shop.sql)만 든 가게. 문항 평가가 쓰는 것이다."""
+    import shop as data
+    data.reset_db(shop.path)
+    shop.before = shop.state.snapshot(shop.path)
+    return shop
+
+
+@pytest.fixture
 def lines():
     return lambda path: [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]

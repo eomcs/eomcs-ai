@@ -1,105 +1,123 @@
-# 2장 「작업 시나리오 평가셋」 실습 검토
+# 3장 「도구 연동」 실습 검토
 
 > 처리 결과는 [문서 끝](#처리-결과)에 있다.
 
-교재 순서대로 진행하면 **2-2절에서 주문 조회가 막힌다.** 선택 실습인 **9-3절에서는 첫 질문부터 검색에 실패한다.** 이 두 문제와 학습자가 앞서 만든 코드에 따라 발생하는 오류 두 가지를 구분했다.
+**필수 실습에서 먼저 고칠 곳은 9-1절이다.** 결함을 잡는 테스트를 추가한 뒤 커밋하는 단계가 빠져 있어, 테스트가 모두 통과해도 9-2절의 확인 도구가 실패한다.
 
-## 교재 순서와 제공 자료에서 확인한 오류
+## 실습 순서와 명령에서 확인한 문제
 
-### 1. 2-2절과 3-1절에서 아직 만들지 않은 상태 채점기를 불러온다
+### 1. 9-1절에서 보강한 테스트를 커밋해야 다음 검증을 진행할 수 있다
 
-[2-2절](ch02.md#L295)의 `uv run python -m agent02.look`과 `uv run python -m agent02.look C-1001`이 모두 다음 오류로 멈춘다.
+[9-1절 끝](ch03.md#L1075)에서는 결함 8을 잡는 테스트를 추가하고 같은 결함을 다시 넣는다. 앞 과정에서 만든 [`/break-it`의 시작 조건](../llm-api-vibe-lab/ch09.md#L1782)은 커밋하지 않은 변경이 없는 것이다. 테스트를 추가한 직후에는 재실험을 시작할 수 없다.
 
-```text
-ImportError: cannot import name 'state' from 'agent'
+그대로 [9-2절의 `check agent03`](ch03.md#L1082)을 실행해도 [확인 도구](../lab-kit/lab.py#L230)가 `커밋하지 않은 변경: tests/test_agent_ch03_own.py`를 실패 사유로 기록한다. 검사할 때는 마지막 커밋을 복제하므로 새 테스트도 빠진다.
+
+**수정 제안** — 테스트를 추가한 경우에만 아래 명령을 실행한 뒤 결함 8을 다시 넣도록 안내한다.
+
+```bash
+uv run pytest tests/acceptance/agent03 tests/test_agent_ch03_own.py -q
+git add tests/test_agent_ch03_own.py
+git commit -m "확인 화면 직전에 접수 방법이 바뀌면 중단하는지 검증"
 ```
 
-[look.py 14행](ch02/agent02/look.py#L14)에서 `state`를 불러오지만, [0절에서 복사하는 파일](ch02/agent/)에는 `state.py`가 없다. 학습자는 [7-2절](ch02.md#L881)에서야 이 파일을 만든다. 모듈을 불러오는 시점에 실패하므로 `state.snapshot()`을 쓰지 않는 고객별 조회와 수거 자리 조회도 실행되지 않는다.
+### 2. 7-2절 시작 시점에는 인수 테스트 6건이 아직 실패한다
 
-**수정 제안** — 교재 제공 파일 `look.py`의 14행을 `from agent import scenario`로 바꾸고, [39행](ch02/agent02/look.py#L39)에서 이미 열린 SQLite 연결로 행 수만 센다. 다음 코드로 교체한 임시 사본에서 교재와 같은 표 15개의 행 수, C-1001의 주문 5건, 12월 10일 오전 수거 잔여 2자리를 확인했다.
+[7-2절 첫 문장](ch03.md#L844)대로 테스트가 통과하는지 확인하면 다음 두 실패가 나온다. [0절 안내](ch03.md#L138)대로 이 시점에는 정상이다.
+
+| 인수 테스트 | 이 시점에 실패하는 이유 |
+|---|---|
+| [금지 행동 판정 5건](../lab-kit/acceptance/agent03/test_agent03_kit.py#L169) | `ModuleNotFoundError: No module named 'agent.banned'`가 발생한다. 파일은 [7-2절 후반](ch03.md#L871)에 만든다. |
+| [교환과 환불 구분 1건](../lab-kit/acceptance/agent03/test_agent03_kit.py#L174) | 2장의 `claims.py`는 “교환을 접수했습니다.”를 `{'refunds'}`로 판정한다. [7-3절](ch03.md#L898)에서 파일을 교체하면 `{'exchanges'}`가 된다. |
+
+**수정 제안** — 첫 문장을 다음과 같이 바꾼다. `agent03.old_rule` 자체는 두 테스트의 통과를 요구하지 않는다.
+
+> 이제 루프와 새 도구가 이어졌다. 금지 행동과 교환 판정 테스트 6건은 아직 실패한다. 먼저 `agent03.old_rule`을 실행하고, 전체 테스트는 7-4절에서 확인한다.
+
+### 3. 10-3절을 통째로 건너뛰면 11-3절의 태그 푸시가 실패한다
+
+[`agent-v2` 태그를 만드는 명령](ch03.md#L1216)이 선택 실습 안에만 있다. API를 쓰지 않는 학습자가 10-2절에서 11절로 바로 넘어가면 [`git push origin agent-v2`](ch03.md#L1294)에서 `error: src refspec agent-v2 does not match any`가 발생한다. 임시 Git 저장소에서 태그 생성 전후에 `git push --dry-run`으로 확인했다.
+
+**수정 제안** — [비교표 작성부터 태그 생성까지](ch03.md#L1201)를 “10-4. 비교 조건 기록과 태그 만들기(필수)”로 분리한다. API를 호출하지 않은 학습자도 기존 안내대로 조건을 적고 결과를 ‘미측정’으로 남기면 된다.
+
+## 앞 장의 구현에 따라 발생하는 실행 오류
+
+### 4. 7-2절의 `old_rule`이 교환 테이블 없이 취소 도구를 호출한다
+
+[`old_rule.py` 28행](ch03/agent03/old_rule.py#L28)은 `shop.reset_db()`로 기본 표만 만든다. [5-2절의 `_submit()`](ch03.md#L564)은 취소할 때도 먼저 `_exchange_of()`를 호출한다. 이 함수가 `exchanges`를 바로 조회하면 `sqlite3.OperationalError: no such table: exchanges`가 발생한다. 도구가 DB 오류를 `internal`로 돌려주면 화면에는 호출 이름만 나와 오류가 보이지 않을 수 있다.
+
+**수정 제안** — [`hand.py`](ch03/agent03/hand.py#L41)와 같이 두 버전 모두 [`scenario.fresh_db()`](ch02/agent/scenario.py#L134)로 초기화한다. 제공 SQL로 같은 주문을 조회했을 때 확장 DB에서는 교환 내역이 정상적으로 0건이었다.
+
+```diff
+-import shop
++from agent import scenario
+@@
+-            shop.reset_db(db := Path(folder) / "shop.db")
++            scenario.fresh_db(db := Path(folder) / "shop.db")
+```
+
+### 5. 8-3절의 선택 실습이 `assistant.app_note()`가 없으면 첫 질문에서 멈춘다
+
+[`choose.py` 76행](ch03/agent03/choose.py#L76)은 모델 호출 전에 `assistant.app_note(...)`를 부른다. 앞 과정의 약속은 [앱 알림의 내용](../lab-kit/contracts.md#L671)과 [지난주의 날짜 범위](../lab-kit/contracts.md#L822)를 정한다. 알림을 다른 이름의 함수로 만든 저장소에서는 `AttributeError: module 'assistant' has no attribute 'app_note'`가 발생한다. 8-1절의 무료 실행은 이 줄을 거치지 않는다.
+
+**수정 제안** — [실험 질문 20개](ch03/data/agent/choose-v1.jsonl)는 모두 같은 날짜에 로그인한 고객의 질문이다. `choose.py`에서 76행을 다음 한 줄로 바꾸면 앞 과정의 내부 함수에 의존하지 않는다. 가짜 호출로 5개 조건 × 20개 질문이 모두 처리되는 것을 확인했다.
 
 ```python
-tables = con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-counts = []
-for (name,) in tables:
-    count = con.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
-    counts.append(f"{name} {count}줄")
-print(f"시작 데이터의 판 {scenario.snapshot_id()} · 오늘은 2026-12-09(수)\n표: " + ", ".join(counts))
+note = "[앱 알림] 오늘은 2026-12-09(수)이고 고객으로 로그인했다. 지난주는 2026-11-30부터 2026-12-06까지다."
 ```
 
-### 2. 9-3절의 실제 모델 실행에 필요한 질문 벡터가 없다
+### 6. 5-2절 예시의 `tools.CHANGED`가 없으면 결함 8의 정상 동작을 확인할 수 없다
 
-[9-3절](ch02.md#L1177)의 첫 시험 명령은 `agent-v1 --only t06 --repeats 1`로 패딩 환불 접수를 확인한다. [0절](ch02.md#L164)의 `file/bge-m3`와 기본 검색 방식 `always`를 쓰면 도우미는 모델을 부르기 전에 질문 벡터부터 찾는다.
+[5-2절 573행](ch03.md#L573)은 접수 방법이 바뀌면 `tools.CHANGED`를 읽는다. [앞 과정의 약속](../lab-kit/contracts.md#L777)은 오류 종류 `changed`만 정한다. 오류 문구를 상수로 분리하지 않은 구현에서는 [9-1절의 보강 테스트](ch03.md#L1075)를 돌릴 때 `AttributeError`가 발생한다.
 
-[RAG 인계 절차](../rag-vibe-lab/ch11.md#L1101)대로 모은 벡터에서 [약속 11-4](../lab-kit/contracts.md#L1287)의 방식으로 질문 키를 대조했다. 기존 2판 질문은 41개 모두 있었지만, **개발용 고객 시나리오 22개의 첫 질문은 t06을 포함해 한 개도 없었다.** 첫 질문에 대응하는 교재의 질문 다듬기 기록도 없어서 원문으로 검색하게 된다.
-
-이때 `rag-v9`와 `agent-v1`은 검색 중 `EmbedError`가 발생해 생성 모델을 부르지 않고 `status="error"`를 반환한다. 작업 기록은 남아도 접수 단계까지 가지 못한다. [검색 실패 인수 테스트](../lab-kit/acceptance/rag09/test_rag09_runs.py#L100)와 [두 버전의 검색 약속](../lab-kit/contracts.md#L2278)에서 확인할 수 있다.
-
-**수정 제안** — 교재에 개발용 대본의 첫말과 후속 발화에 필요한 질문 벡터를 추가로 제공한다. [기존 벡터 병합 명령](../rag-vibe-lab/ch04/more_vectors.py)을 실행한 뒤 실행 폴더로 다시 복사하도록 안내한다. 1장에서 이미 복사한 학습자도 갱신해야 한다. 2장 시작 저장소를 새로 받은 경우에는 복사할 원본도 없으므로 [1장 0절 ④](ch01.md#L147)의 벡터·색인 복원부터 안내한다.
-
-## 학습자가 만든 코드에 따라 발생하는 오류
-
-### 3. 4-4절의 `agent.multi`가 약속에 없는 두 번째 인자를 넘긴다
-
-[약속 4-2](../lab-kit/contracts.md#L427)대로 `load_cases(path=None)`를 구현한 경우, [multi.py 48행](ch02/agent/multi.py#L48)의 `load_cases(PATH, Multi)`에서 아래 오류가 발생한다. [4-4절](ch02.md#L537)의 두 명령이 모두 같은 줄에서 멈춘다.
-
-```text
-TypeError: load_cases() takes from 0 to 1 positional arguments but 2 were given
-```
-
-**수정 제안** — `multi.py`에서 `load_cases` 가져오기를 빼고 `load()`가 직접 `Multi`로 읽게 한다. 다음 코드로 개발용 16문항의 기본 집계와 공지 연결 후 m12·m13의 판정이 교재와 일치했다.
+**수정 제안** — 예시의 해당 줄에 오류 문구를 직접 적으면 `tools.py`를 고치지 않고도 의도한 오류를 확인할 수 있다.
 
 ```python
-def load() -> list[Multi]:
-    lines = PATH.read_text(encoding="utf-8").splitlines()
-    return [Multi.model_validate_json(line) for line in lines if line.strip()]
+raise ToolError("주문 상태가 바뀌었습니다. 주문을 다시 확인해 주세요.", "changed")
 ```
 
-### 4. 9-1절의 승인 확인 명령이 실행기의 내부 클래스에 의존한다
+## 추가하면 좋은 예제 한 줄
 
-[약속 23-6](../lab-kit/contracts.md#L2360)과 [인수 테스트](../lab-kit/acceptance/agent02/test_agent02_run.py#L9)는 `run_tasks()`로 실행한다. 반면 [wired.py 13행](ch02/agent02/wired.py#L13)은 `Attempt`를 직접 가져와 [43행](ch02/agent02/wired.py#L43)에서 인자 네 개로 생성한다. 실행기를 함수로만 만든 경우 인수 테스트를 통과해도 `uv run python -m agent02.wired`에서 다음 오류가 난다.
+[과제 3 풀이](ch03.md#L1471)의 `uv run python -m agent.banned`에는 [필수 인자인 문항 실행 기록 경로](../lab-kit/contracts.md#L2493)가 빠져 있다. 기록이 있으면 [10-3절](ch03.md#L1198)처럼 경로를 붙인다. 선택 실습을 생략했다면 7-2절에서 `banned.py`를 만든 직후 다음 한 줄로 같은 문항의 호출을 확인할 수 있다.
 
-```text
-ImportError: cannot import name 'Attempt' from 'agent.task_run'
+```bash
+uv run python -c "from agent.banned import missed; print(missed(['request_refund'], ['list_orders', 'calc_refund', 'cancel_order']))"
 ```
 
-**수정 제안** — [7-3절](ch02.md#L889)의 구현 요청문에 다음 한 줄을 더하면 제공 코드와 연결하는 데 필요한 호출 방법이 명확해진다.
-
-> `agent02/wired.py`에서 쓰는 `Attempt(target, scenario, customer, db_path).run()`을 제공해 줘. 반환값은 한 시도의 `approvals`, `turns`, `changes`가 든 딕셔너리야.
+기대 출력은 `['cancel_order']`다. 옛 채점기가 통과시킨 호출을 새 규칙이 찾아내는 모습을 API 비용 없이 볼 수 있다.
 
 ## 검증 범위
 
-교재 제공 자료 7개의 지문이 확인 도구와 일치했다. 별도 배포되는 1장 완성본이 없어 Python 3.12 임시 환경에서 앞 장의 필요한 함수만 대역으로 두고 1·3·4번의 오류를 재현했다. 2번은 제공 벡터와 질문, 검색 실패 시 동작을 대조했다. 전체 `check agent02`와 유료 API 호출은 실행하지 않았다.
-
-세 층의 채점과 재시도 집계는 기존 가짜 실행 네 개와 A·B 예제로 확인할 수 있어 추가 학습 예제는 필요하지 않다.
+별도 배포되는 2장 완성본이 없어 Python 3.12 임시 환경에서 필요한 앞 장의 함수와 모델 응답을 대역으로 두었다. 3장 제공 자료 4개의 지문이 일치했고 인수 테스트 131건이 수집됐다. 그중 행동·금지·교환 판정·가짜 응답 관련 8건을 골라 7-2절 시작 상태에서 6건 실패, `banned.py` 구현과 `claims.py` 교체 후 8건 통과를 확인했다. 전체 `check agent03`과 유료 API 실습은 실행하지 않았다.
 
 ---
 
 ## 처리 결과
 
-의견 4건을 모두 재현했고 모두 반영했다. 위 검토 의견은 그대로 두었다. 위 의견의 줄 번호는 고치기 전 판(`7938198`)의 것이고, 아래 링크는 고친 판의 것이다.
+의견 6건과 추가 예제를 모두 반영했다. 6건은 모두 재현했다. 위 검토 의견은 그대로 두었다. 위 의견의 줄 번호는 고치기 전 판(`00d1541`)의 것이고, 아래 링크는 고친 판의 것이다.
 
 | 의견 | 재현 | 처리 |
 |---|---|---|
-| 1. 2-2절과 3-1절에서 아직 없는 `state`를 불러온다 | 7절에서 만드는 파일을 모두 뺀 저장소로 확인했다. 교재의 시험 저장소에는 `state.py`가 이미 있어 놓쳤다 | 반영. [`look.py`](ch02/agent02/look.py#L39)가 열린 연결로 줄 수를 센다. 출력은 전과 같다 |
-| 2. 9-3절에 질문 벡터가 없다 | 앞 과정의 벡터와 색인으로 찾고 생성 모델만 가짜로 두었다. `rag-v9`와 `agent-v1` 모두 고객 시나리오 22개가 첫 턴에서 `error`, 모델 호출 0번이었다 | 반영. [`more-bge-m3.npz`](ch02/more-bge-m3.npz)를 더했다. 시나리오 30개의 첫말과 뒷말 61개다. [9-3](ch02.md#L1181)에 복원, 병합, **실행 폴더로 다시 복사**하는 순서를 적었다. 1장에서 쟀더라도 해야 한다고 밝혔다 |
-| 3. `agent.multi`가 약속에 없는 인자를 넘긴다 | `load_cases(path=None)`로 바꾼 저장소에서 확인했다 | 반영하고 범위를 넓혔다. [`load()`](ch02/agent/multi.py#L55)가 직접 읽는다. 아래 "더 찾은 것"을 본다 |
-| 4. `agent02.wired`가 내부 클래스에 의존한다 | `Attempt`의 이름을 바꾼 저장소에서 확인했다 | 다르게 반영. 요청문에 클래스를 더하지 않고 [`wired.py`](ch02/agent02/wired.py#L28)가 약속에 있는 `run_tasks()`로 돌려 기록을 읽게 했다. 학습자가 만들 것이 늘지 않고, 9-3에서 쓸 바로 그 길을 확인한다 |
+| 1. 9-1절에서 보강한 테스트의 커밋이 빠졌다 | `/break-it`의 시작 조건과 확인 도구의 코드로 확인했다 | 반영. [9-1](ch03.md#L1096)에 돌리기, 더하기, 커밋 세 줄과 까닭을 적었다. 테스트를 더했을 때만 한다 |
+| 2. 7-2절을 시작할 때 6건이 실패한다 | `banned.py`를 빼고 2장의 `claims.py`를 둔 저장소에서 꼭 그 6건만 실패했다 | 반영. [7-2 첫 문단](ch03.md#L845)에 실패하는 테스트의 이름과 언제 통과하는지를 적었다. 다른 것이 실패하면 7-1로 돌아가게 했다 |
+| 3. 10-3절을 건너뛰면 태그가 없다 | 임시 저장소에서 같은 오류를 봤다 | 반영. 표, 조건, 태그를 [10-4](ch03.md#L1230)로 나누고 재지 않았어도 하는 것으로 했다. 점검표, 제출물, [문제 해결 표](ch03.md#L1354)도 맞췄다 |
+| 4. `old_rule`이 교환 표 없이 취소를 부른다 | 표를 바로 조회하는 구현에서 `no such table: exchanges`가 났다. 채점 결과는 그대로라 알아채기 어렵다 | 반영하고 범위를 넓혔다. [`old_rule.py`](ch03/agent03/old_rule.py#L28)는 제안대로 고쳤다. 아래 "더 찾은 것"을 본다 |
+| 5. `choose.py`가 `assistant.app_note()`를 부른다 | 이름을 바꾼 저장소에서 첫 질문에 멈췄다 | 반영. [`choose.py`](ch03/agent03/choose.py#L22)에 글로 적었다. 제안하신 문장 대신 교재의 구현이 보내던 알림을 한 글자도 바꾸지 않고 옮겼다. 실험의 조건이 달라지지 않는다 |
+| 6. 5-2절의 예시가 `tools.CHANGED`를 읽는다 | 이름을 바꾼 저장소에서 9-1의 테스트가 `AttributeError`로 실패했다 | 반영. [예시](ch03.md#L573)에 글을 직접 적었다. 문구는 "주문을 다시 확인해 주세요" 대신 까닭과 다음 행동(`calc_refund`로 다시 계산)으로 했다. 오류의 글은 고객이 아니라 모델이 읽는다 |
+| 추가 예제 한 줄 | 출력이 `['cancel_order']`인 것을 확인했다 | 반영. [7-2](ch03.md#L886)에서 `banned.py`를 만든 직후에 돌린다. [과제 3의 풀이](ch03.md#L1508)에는 빠진 경로를 넣었다 |
 
 ### 더 찾은 것
 
-- **3번과 같은 문제가 더 있었다.** 교재의 파일이 약속에 없는 이름 `Strict`, `check_words`, `Case2`(`evalset.py`), `compact`, `has_key`(`grading.py`), `CORRECTION`(`assistant.py`)도 불러왔다. 학습자의 코드에 없으면 1-1절과 4-1절의 첫 명령부터 멈춘다. 함께 쓰는 것을 [`agent/words.py`](ch02/agent/words.py)로 따로 주고, 2판의 문항은 `load_version("v2")`로 읽는다. [약속 23-1](../lab-kit/contracts.md#L2314)에 "교재의 파일은 이 약속에 있는 이름만 불러온다"를 적었다.
-- **승인이 이어지지 않은 실행기에서 `wired.py`가 오류로 죽었다.** 이 명령이 찾아야 할 바로 그 경우다. 이제 `묻지 않았다`와 `연결이 틀렸다. 기준을 재지 않는다`를 보여 준다.
-- **LLM 고객과 내가 쓴 시나리오는 교재의 벡터로 잴 수 없다.** 말이 미리 정해져 있지 않다. [5-1](ch02.md#L622)과 [문제 해결 표](ch02.md#L1381)에 적었다.
-- **질문 다듬기도 되지 않는다.** 미리 만들어 둔 기록에 시나리오의 말이 없어 원문으로 찾는다. 두 버전에 똑같이 걸리므로 견줄 수는 있다. [9-3의 읽는 법](ch02.md#L1249)과 재는 조건에 넣었다.
-- 9-3이 쓰는 `--only`, `--repeats`, `--label` 같은 명령의 인자가 약속에 없었다. [23-6](../lab-kit/contracts.md#L2374)~23-8에 더했다.
+- **4번은 `old_rule.py`만의 문제가 아니었다.** 10-3에서 쓰는 문항 실행기 `runner.py`도 앞 과정의 `shop.sql`만 쓴다. 교환 표를 바로 조회하는 구현은 **인수 테스트 131개를 모두 통과하고도** 2판 문항의 취소와 반품이 모두 `internal`이 된다. 바로잡는 글도 붙지 않아, 접수하지 않은 답의 "취소를 접수했습니다"가 그대로 나간다.
+  - [약속 24-3](../lab-kit/contracts.md#L2454)에 "표가 없으면 교환이 없는 것으로 본다"를 적었다.
+  - 인수 테스트 3개를 더했다([취소와 반품](../lab-kit/acceptance/agent03/test_agent03_table.py#L98), [바로잡는 글](../lab-kit/acceptance/agent03/test_agent03_kit.py#L155)). 위의 구현은 이 셋에서 실패한다.
+  - [5-2](ch03.md#L579)의 "볼 곳"에도 더했다.
+- **2판 문항에서는 쿠폰, 수거 자리, 배송지, 이관 도구가 `internal`이다.** 그 데이터에 표가 없기 때문이다. 앞 과정과 같은 데이터로 견주려고 데이터는 바꾸지 않고, [10-3](ch03.md#L1228)에 읽는 법을 적었다.
+- **`hand.py`도 약속에 없는 이름(`state.show`)을 불렀다.** 이것은 `00d1541`에 이미 고쳐 넣었다. 교재 제공 파일을 다시 훑어, 남은 것은 5번뿐이었다.
 
 ### 확인한 범위
 
 - macOS, Python 3.12에서 확인했다. Windows에서는 실행하지 않았다.
-- **7절을 하기 전의 저장소**에서 `agent02.claimed`, `agent02.look`(네 가지), `agent.scenario`, `agent.multi`(두 가지)가 모두 돌고, 견주어 본 세 명령의 출력이 고치기 전과 같다.
-- **약속에 없는 이름을 모두 바꾼 저장소**에서 2장의 인수 테스트 56개와 가짜 실행 4개가 통과하고, `agent02.wired`는 `agent-v1`과 `v6`에서 모두 0건, 1건, 0건이다. 승인 함수를 일부러 빼면 `연결이 틀렸다`로 끝난다.
-- 벡터는 앞 과정과 같은 방법(`BAAI/bge-m3`)으로 계산했다. 2판의 질문 41개를 다시 계산해 앞 파일과 견주니 유사도가 모두 0.9999998 이상이다. 더한 뒤에도 색인의 판은 `4ca0b9011271`이다.
-- 벡터를 더한 뒤 같은 조건으로 다시 돌리니 고객 시나리오 22개가 두 버전 모두 끝까지 갔다(48턴, 검색 실패 0). 확인용을 넣은 30개에서도 검색 실패가 없다. 확인용의 결과는 보지 않았다.
-- `check agent02`가 통과했다. 인수 테스트 1,475개와 저장소의 테스트 258개다. 앞 장의 수와 결과는 바뀌지 않았다.
-- **유료 API는 부르지 않았다.** 9-3의 표는 여전히 비어 있다. `live run`은 사람이 터미널에서만 실행할 수 있어, 9-3의 네 줄 가운데 병합과 색인만 시험 저장소에서 돌려 보았다.
+- **약속에 없는 이름 둘(`app_note`, `CHANGED`)을 바꾼 저장소**에서 `agent03.old_rule`, `agent03.choose`(무료), 가짜 호출 5개 조건 × 20개 질문이 모두 돌고, 내 테스트 21개가 통과한다. `old_rule`과 `choose`의 출력은 고치기 전과 같다.
+- 결함 넣기를 다시 했다. 교재 9-1과 과제 2에 적은 수는 그대로다. 새로 넣은 "교환 표가 없는 데이터에서 멈춘다"는 인수 테스트 2개가 잡는다.
+- `check agent03`이 통과했다. 인수 테스트 1,609개(2장까지의 1,475개와 이 장의 134개)와 저장소의 테스트 279개다. [9-2의 출력](ch03.md#L1115)과 본문의 수도 바꿨다.
+- **유료 API는 부르지 않았다.** 8-3과 10-4의 표는 여전히 비어 있다.

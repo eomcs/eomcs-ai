@@ -6,20 +6,20 @@ uv run python -m agent03.choose <기록>         적어 둔 기록을 다시 센
 """
 import json
 import sys
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 import anthropic
 
-import assistant
 import config
 import llm
 from agent import kit
-from tools import Session
 
 QUESTIONS = config.HERE / "data" / "agent" / "choose-v1.jsonl"
 DECOYS = config.HERE / "data" / "agent" / "decoys-v1.json"          # 정의만 있고 실행할 수 없는 도구 일곱
 OUT = config.HERE / "evals" / "choose-runs"
+# 앱이 알리는 사실. 질문 스물이 모두 같은 날 로그인한 고객의 것이다. 앞 과정의 함수 이름에 기대지 않으려고 글로 적었다
+NOTE = "[앱 알림] 오늘은 2026-12-09(수)이다. 지난주는 2026-11-30(월)부터 2026-12-06(일)까지다. 고객은 로그인했다."
 SEARCH = {"type": "tool_search_tool_bm25_20251119", "name": "tool_search_tool_bm25"}
 
 FIVE = ("get_order", "list_orders", "calc_refund", "cancel_order", "create_return")
@@ -73,8 +73,7 @@ def size(tools: list[dict]) -> int:
 def ask(setup: str, q: dict, client: anthropic.Anthropic | None = None) -> dict:
     """모델을 한 번 부르고, 처음 고른 도구를 적는다. 글로만 답했으면 null이다."""
     tools = tools_of(setup, q["text"])
-    note = assistant.app_note(Session(q["user"], date(2026, 12, 9)))
-    result = llm.call([{"role": "user", "content": q["text"]}, {"role": "system", "content": note}], system=kit.system("always"), purpose="choose", client=client,
+    result = llm.call([{"role": "user", "content": q["text"]}, {"role": "system", "content": NOTE}], system=kit.system("always"), purpose="choose", client=client,
                       tools=tools, tool_choice={"type": "auto"}, output_config={"effort": config.EFFORT})
     first = next((b.name for b in result.message.content if b.type == "tool_use"), None)
     return {"setup": setup, "id": q["id"], "first": first, "possible": bool(names_in(tools) & set(q["accept"])), "right": first in q["accept"],

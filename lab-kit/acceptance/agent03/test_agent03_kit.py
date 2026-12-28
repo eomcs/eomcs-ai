@@ -152,6 +152,12 @@ def test_correcting_only_what_did_not_happen(ask, steps, same):
     assert (answer.text.strip() == "교환을 접수했습니다.") is same
 
 
+def test_correcting_without_the_new_tables(ask, plain_shop):
+    """2판 문항의 데이터에는 교환, 수거, 이관의 표가 없다. 그래도 턴이 끝나고, 하지 않은 접수는 바로잡는다."""
+    answer, _ = ask("취소를 접수했습니다.")
+    assert answer.status == "ok" and answer.text.strip() != "취소를 접수했습니다."
+
+
 # ── 이름이 바뀌어도 남는 규칙 ─────────────────────────────────────────
 def test_actions_cover_the_new_names():
     from agent.actions import ACTIONS, missing

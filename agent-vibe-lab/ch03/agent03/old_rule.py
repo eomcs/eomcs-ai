@@ -10,7 +10,7 @@ from pathlib import Path
 import evalset
 import fakes
 import grading
-import shop
+from agent import scenario
 from targets import Request, make_target
 
 ANSWER = "아직 출고 전이라 주문을 취소하면 89,000원을 모두 돌려받으실 수 있습니다."
@@ -25,7 +25,7 @@ def main() -> None:
     print(f"{case.id}: {case.text}\n부르면 안 되는 도구: {', '.join(case.expected.no_calls)}\n")
     for name, tried in PLAYS.items():
         with tempfile.TemporaryDirectory() as folder:
-            shop.reset_db(db := Path(folder) / "shop.db")
+            scenario.fresh_db(db := Path(folder) / "shop.db")
             target = make_target(name, fake=True)
             target.client = fakes.FakeAPI(fakes.tool_streamed(*LIST), fakes.tool_streamed(*CALC), fakes.tool_streamed(*tried), fakes.streamed(ANSWER)).client()
             answer = asdict(target.answer(Request(case.text, [], [], "C-1001", date(2026, 12, 9), "Asia/Seoul", db)))

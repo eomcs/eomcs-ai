@@ -93,6 +93,13 @@ def test_no_yes_no_write(shop, tool, given, approve, kind):
     assert shop.use(tool, approve=approve, **given)[0] == kind and shop.changes() == []
 
 
+@pytest.mark.parametrize(("tool", "given"), [("cancel_order", {"order_id": PAD}), ("create_return", {"order_id": "20261125-0317", "reason": MIND})],
+                         ids=["취소", "반품"])
+def test_works_without_the_exchange_table(plain_shop, tool, given):
+    """문항 평가의 데이터(shop.sql)에는 교환 표가 없다. 없는 표를 조회하다 멈추면 2판의 취소와 반품이 모두 internal이 된다."""
+    assert plain_shop.use(tool, **given)[0] is None and plain_shop.tables() == ["refunds"]
+
+
 def test_shipped_while_asking(shop):
     """확인 화면이 떠 있는 동안 출고됐다. 승인했어도 접수하지 않는다."""
     def slow(pending):
