@@ -243,3 +243,13 @@ sha256 = "466397b58cc65f3cbacac37c5dda1bd4971d35ae72e1f8964662b37fabd54d99"
 since = "agent03"
 file = "data/agent/choose-v1.jsonl"
 sha256 = "d973e374fdab8f7a41482e2efa3e5fc685832e1ef31a2b358d71cde538c32ccd"
+
+[[fingerprint]]
+since = "agent04"
+file = "data/agent/fake-plays-v3.jsonl"
+sha256 = "2c92b7ea2711ad8d38948bb830252894b361e19f6cefdbe0e836b11f1031851f"
+
+[[fingerprint]]
+since = "agent04"
+file = "data/agent/claims-v1.jsonl"
+sha256 = "4fc6fdf1319db64910efdf163ff8bad44d0dd49face643a753a90a59e09379d3"
