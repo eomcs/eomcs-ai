@@ -60,22 +60,21 @@ class Talk:
         self.shop, self.courier, self.target, self.asked = shop, courier or Courier(), target, []
         self.conversation, self.api = Conversation(gates.system(config.RAG_FIND)), None
 
-    def say(self, text, *steps, who="C-1001", role="고객", approve=True, attachments=()):
-        """steps는 모델이 차례로 할 일: 글, (도구, 입력), 값을 얻는 호출의 답({…}), 또는 fakes의 응답 그대로."""
+    def say(self, text, *steps, who="C-1001", role="고객", approve=True, attachments=(), raw_first=False):
+        """steps는 모델이 차례로 할 일: 글, (도구, 입력), 값을 얻는 호출의 답({…}). raw_first면 첫째는 fakes가 만든 응답이고 그대로 넘긴다."""
         import fakes
         from targets import Request
 
         def one(step):
             if isinstance(step, dict):
                 return fakes.ok(json.dumps(step, ensure_ascii=False))
-            if isinstance(step, str):
-                return fakes.streamed(step)
-            return step if isinstance(step, type) or isinstance(step[0], int) else fakes.tool_streamed(*step)
+            return fakes.streamed(step) if isinstance(step, str) else fakes.tool_streamed(*step)
 
         def ask(pending):
             self.asked.append(pending)
             return approve(pending) if callable(approve) else approve
-        self.api = fakes.FakeAPI(*map(one, steps or ("부르면 안 되는 호출",)))
+        raw, rest = (steps[:1], steps[1:]) if raw_first else ((), steps or ("부르면 안 되는 호출",))
+        self.api = fakes.FakeAPI(*raw, *map(one, rest))
         self.target.client = self.api.client()
         answer = self.target.answer(Request(text, [], list(attachments), who, TODAY, "Asia/Seoul", self.shop.path, conversation=self.conversation, approve=ask, courier=self.courier, role=role))
         self.calls = len(self.api.requests)

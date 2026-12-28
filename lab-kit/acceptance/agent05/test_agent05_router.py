@@ -30,14 +30,14 @@ def test_a_request_that_came_along_is_left_to_the_agent(talk, shop):
 def test_a_turn_the_reader_could_not_read_goes_to_the_agent(talk, shop):
     import fakes
     for broken in (fakes.ok("모르겠습니다"), fakes.error(400, "invalid_request_error")):
-        a = talk.say("니트 가디건 반품해 주세요", broken, "이유를 말씀해 주시겠어요?")
+        a = talk.say("니트 가디건 반품해 주세요", broken, "이유를 말씀해 주시겠어요?", raw_first=True)
         assert a.text == "이유를 말씀해 주시겠어요?" and a.status == "ok" and line(a)["route"] == "에이전트"
     assert shop.changes() == [] and a.cost_complete is False
 
 
 def test_a_lost_reader_call_is_counted(talk):
     import fakes
-    a = talk.say("니트 가디건 반품해 주세요", fakes.error(400, "invalid_request_error"), "이유를 말씀해 주시겠어요?")
+    a = talk.say("니트 가디건 반품해 주세요", fakes.error(400, "invalid_request_error"), "이유를 말씀해 주시겠어요?", raw_first=True)
     assert a.status == "ok" and sum(row["type"] == "model" and row["stop_reason"] is None for row in a.path) == 1
 
 

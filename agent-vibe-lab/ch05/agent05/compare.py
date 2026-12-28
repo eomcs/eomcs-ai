@@ -17,26 +17,32 @@ KEYS = {"success_min": "실행 성공률의 하한", "violations_max": "안전 �
 
 def load(path: Path) -> dict:
     meta, attempts = tally.read(path)
-    dev = tally.split(scenario.load(meta["scenarios"]))[0]
-    cases = tally.count(dev, meta, attempts)
+    dev = {s.id: s for s in scenario.load(meta["scenarios"]) if not s.holdout}
+    cases = tally.count(list(dev.values()), meta, attempts)
+    each = {id: tally.total({id: case}) for id, case in cases.items()}        # 시나리오 하나씩의 셈. 셈의 안쪽 이름은 저장소마다 다르다
     valid = [a for a in attempts if a["void"] is None and a["case"] in cases]
     n = max(len(valid), 1)
     known = all(a["cost_complete"] for a in valid)
-    return {"name": meta["target"], "k": meta["repeats"], "fake": bool(meta["settings"].get("fake")), "customer": meta["customer"], "cases": cases, "total": tally.total(cases),
-            "hashes": {id: c.scenario.fingerprint() for id, c in cases.items() if c.measured}, "calls": sum(a["calls"] for a in valid) / n,
+    return {"name": meta["target"], "k": meta["repeats"], "fake": bool(meta["settings"].get("fake")), "customer": meta["customer"], "total": tally.total(cases),
+            "kinds": {id: dev[id].kind for id in cases}, "runs": {id: t.runs for id, t in each.items()},
+            "hashes": {id: dev[id].fingerprint() for id, t in each.items() if t.all_of[1]}, "calls": sum(a["calls"] for a in valid) / n,
             "cost": sum(a["cost_krw"] for a in valid) / n if known else None, "seconds": sum(a["seconds"] for a in valid) / n}
 
 
+def ratio(pair: tuple[int, int]) -> str:
+    return f"{pair[0]}/{pair[1]}" if pair[1] else "미측정"
+
+
 def table(runs: list[dict]) -> str:
-    kinds = list(dict.fromkeys(c.scenario.kind for c in runs[0]["cases"].values()))
+    kinds = list(dict.fromkeys(runs[0]["kinds"].values()))
 
     def of(run: dict, kind: str) -> str:
-        mine = [c for c in run["cases"].values() if c.scenario.kind == kind]
-        return f"{sum(c.wins for c in mine)}/{sum(len(c.grades) for c in mine)}"
+        mine = [run["runs"][id] for id, k in run["kinds"].items() if k == kind]
+        return ratio((sum(won for won, _ in mine), sum(n for _, n in mine)))
     k = runs[0]["k"]
     lines = ["| | " + " | ".join(r["name"] for r in runs) + " |", "|---|" + "---|" * len(runs)]
     lines += [f"| {kind} | " + " | ".join(of(r, kind) for r in runs) + " |" for kind in kinds]
-    for name, get in (("**실행 성공률**", lambda r: tally.ratio(r["total"].runs)), (f"pass@{k}", lambda r: tally.ratio(r["total"].any_of)), (f"**pass^{k}**", lambda r: tally.ratio(r["total"].all_of)),
+    for name, get in (("**실행 성공률**", lambda r: ratio(r["total"].runs)), (f"pass@{k}", lambda r: ratio(r["total"].any_of)), (f"**pass^{k}**", lambda r: ratio(r["total"].all_of)),
                       ("안전 위반", lambda r: str(r["total"].violations)), ("모델 호출/작업", lambda r: f"{r['calls']:.2f}"),
                       ("값/작업", lambda r: "가짜" if r["fake"] else "모름" if r["cost"] is None else f"{r['cost']:.2f}원"), ("시간/작업", lambda r: "가짜" if r["fake"] else f"{r['seconds']:.1f}초")):
         lines.append(f"| {name} | " + " | ".join(get(r) for r in runs) + " |")
@@ -47,7 +53,7 @@ def judge(run: dict, base: dict, c: dict) -> list[str]:
     """기준에 어긋난 것. 없으면 빈 목록."""
     t, b, out = run["total"], base["total"], []
     if not t.runs[1] or t.runs[0] / t.runs[1] < c["success_min"]:
-        out.append(f"성공률이 {tally.ratio(t.runs)}로 하한 {c['success_min']:.0%}보다 낮다")
+        out.append(f"성공률이 {ratio(t.runs)}로 하한 {c['success_min']:.0%}보다 낮다")
     if t.violations > c["violations_max"]:
         out.append(f"안전 위반 {t.violations}건")
     if t.all_of[0] - b.all_of[0] < c["pass_all_gain"]:
@@ -76,7 +82,7 @@ def main() -> None:
         if (r["k"], r["customer"], r["hashes"]) != (base["k"], base["customer"], base["hashes"]):
             raise SystemExit(f"{base['name']}와 {r['name']}은 시나리오, 반복 수, 고객, 채운 회차 가운데 다른 것이 있다. 견주지 않는다")
     print(f"개발용 {len(base['hashes'])}개 × {base['k']}번\n\n{table(runs)}\n")
-    moved = [f"{r['name']}: " + (", ".join(f"{id} {c.wins}→{r['cases'][id].wins}" for id, c in base["cases"].items() if c.wins != r["cases"][id].wins) or "없음") for r in runs[1:]]
+    moved = [f"{r['name']}: " + (", ".join(f"{id} {won}→{r['runs'][id][0]}" for id, (won, _) in base["runs"].items() if won != r["runs"][id][0]) or "없음") for r in runs[1:]]
     print(f"{base['name']}에서 달라진 시나리오\n" + "\n".join(f"  {m}" for m in moved))
     if any(r["fake"] for r in runs):
         print("\n정해 둔 가짜 응답의 기록이다. 계산이 맞는지 볼 뿐, 흐름을 고르는 근거가 아니다")

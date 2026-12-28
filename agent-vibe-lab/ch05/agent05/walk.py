@@ -9,11 +9,14 @@ import sys
 from pathlib import Path
 
 import config
-from agent.paths import rows
 
 WALKS = config.HERE / "data" / "agent" / "walks-v1.jsonl"
 STATE_OF = {"get_order": "주문 확인", "list_orders": "주문 확인", "calc_refund": "가능 판정", "list_pickup_slots": "수거 예약", "book_pickup": "수거 예약", "create_ticket": "상담원 이관"}
 FILE = ("cancel_order", "create_return")
+
+
+def rows(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def walk_of(turns: list[dict]) -> list[list[str]]:

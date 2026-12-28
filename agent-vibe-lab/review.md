@@ -1,125 +1,168 @@
-# 4장 「실행 결과 검증과 사람의 승인」 실습 검토
+# 5장 「흐름 설계: 워크플로와 에이전트」 실습 검토
 
 > 처리 결과는 [문서 끝](#처리-결과)에 있다.
 
-**필수 실습에서 가장 먼저 막힐 수 있는 곳은 [2-2절](ch04.md#L259)의 `agent04.half`다.** 앞 장의 약속과 테스트를 만족해도 교재의 관찰 도구가 요구하는 함수가 없을 수 있다. 선택 실습인 [7-4절](ch04.md#L1040)은 기본 설정에서 모델을 한 번도 부르지 못하고도 결과표가 나온다.
+**먼저 [7-2절](ch05.md#L949) 끝에 `agent05/mine.jsonl`을 커밋하는 명령을 추가해야 한다.** 교재 순서대로 진행하면 선택 실습을 건너뛰어도 9절의 검증이 막힌다. 그 밖에 본문의 두 코드 예시를 연결할 때 생기는 오류 1건과 앞 장의 구현에 따라 생기는 오류 3건을 재현했다.
 
-## 필수 실습
+## 1. 7-2절에서 만든 파일이 남아 9절 검증이 실패한다
 
-### 1. 2-2절·4-3절·6-3절에서 데이터가 바뀌면 출력 중에 멈춘다
-
-[약속 23-3](../lab-kit/contracts.md#L2327)은 `agent.state`에 `snapshot`, `diff`, `compare`를 요구한다. 이 세 함수로 [2장 상태 비교 테스트](../lab-kit/acceptance/agent02/test_agent02_state.py) 7건을 통과한 뒤 아래 두 곳에서 같은 오류를 재현했다.
-
-| 실행 위치 | 오류가 나는 순간 |
-|---|---|
-| [2-2절과 6-3절의 `half.py`](ch04/agent04/half.py#L81) | 첫 사례에서 반품 등 변경 내역을 출력할 때 |
-| [4-3절의 `hand.py`](ch04/agent04/hand.py#L46) | 앞의 거절 사례는 지나가고, [배송비를 보여 준 뒤 교환에 성공한 명령](ch04.md#L665)에서 변경 내역을 출력할 때 |
+[7-2절](ch05.md#L949)에서 대화 다섯 개를 저장한 뒤 [8-1절](ch05.md#L991)의 명령대로 기준 파일 두 개를 커밋했다. `git status --short`에 다음 줄이 남았다.
 
 ```text
-AttributeError: module 'agent.state' has no attribute 'show'
+?? agent05/mine.jsonl
 ```
 
-**수정 제안** — [3장 `hand.py`의 `line(change)`](ch03/agent03/hand.py#L19)을 4장 제공 파일 `agent04/changes.py`에 두고 두 곳에서 `state.show(c)`를 `line(c)`로 바꾼다. 임시 사본에서 두 버전의 여섯 사례와 교환 내역이 끝까지 출력됐다.
-
-### 2. 2-2절·3-5절·7-2절과 화면 테스트가 `target.system()`을 요구한다
-
-[RAG 1장의 참조 구현](../rag-vibe-lab/ch01.md#L847)에는 이 메서드가 있지만 [평가 대상의 약속](../lab-kit/contracts.md#L483)에는 없다. 같은 프롬프트를 다른 이름의 메서드로 돌려주는 대역에서 [`half`](ch04/agent04/half.py#L67), [`when`](ch04/agent04/when.py#L36), [`attack`](ch04/agent04/attack.py#L56)이 모두 대화를 만들 때 `AttributeError`로 멈췄다. [4장 인수 테스트](../lab-kit/acceptance/agent04/conftest.py#L78)도 같은 이유로 첫 답을 받기 전에 실패했다.
-
-**수정 제안** — 0절에 `agent-v2`의 `system()`이 현재 시스템 프롬프트를 반환하는지 확인하는 단계를 넣는다. 이름이 다르면 기존 함수를 호출하는 `system()`을 추가하도록 안내한다. 6-1절에서 `agent-v3`에도 이 메서드를 요구한다.
-
-### 3. 4-2절 예시와 4-4절의 등록부 테스트가 앞 장에서 정하지 않은 이름을 사용한다
-
-[4-2절의 `through()`](ch04.md#L612)를 그대로 사용한 경우에만 해당하는 문제가 있다. [약속 5-1](../lab-kit/contracts.md#L613)의 공개 함수만 둔 대역에서 첫 호출이 `AttributeError: module 'tools' has no attribute 'parse'`로 끝났다. `tools.failed`, `tools.UNAVAILABLE`, `shop_tools.MODELS`, `shop_tools.BAD_INPUT`, `shop_tools.run`도 구현마다 이름이 다를 수 있다. 예시 앞에 “아래 함수와 상수 이름은 교재 구현의 예다. 내 코드에서는 입력 검사, 실패 결과 만들기, 도구 실행을 담당하는 기존 함수를 찾아 연결한다.”라고 안내하면 된다.
-
-[`Registry`의 약속](../lab-kit/contracts.md#L2237)은 `definitions()`, `risk(name)`, `run(...)`과 `READ`, `RISKS`를 정한다. 도구를 `by_name`에 보관하고 쓰기 등급을 `RISKS[1]`로 쓰는 대역에서 다음 두 건이 실패했다.
-
-| 인수 테스트 | 재현한 오류 |
+| 실습 | 영향 |
 |---|---|
-| [기존 도구와 등급 비교](../lab-kit/acceptance/agent04/test_agent04_gates.py#L121) | `AttributeError: 'Registry' object has no attribute 'tools'` |
-| [문이 없는 쓰기 도구 추가](../lab-kit/acceptance/agent04/test_agent04_gates.py#L128) | `ImportError: cannot import name 'WRITE' from 'agent.registry'` |
+| [7-3절](ch05.md#L956)과 [10-3절](ch05.md#L1169)의 선택 실습 | [`live run`](../lab-kit/lab.py#L375)이 “작업 폴더에 커밋하지 않은 변경이 있다”라며 API를 부르기 전에 멈춘다. |
+| [9-1절](ch05.md#L1015)의 결함 넣기 | [앞 과정에서 만든 `/break-it`](../llm-api-vibe-lab/ch10.md#L1010)은 `git status --short`에 한 줄이라도 나오면 시작하지 않는다. |
+| [9-2절](ch05.md#L1052)의 필수 검사 | [확인 도구](../lab-kit/lab.py#L230)가 `커밋하지 않은 변경: agent05/mine.jsonl`을 실패 사유로 기록한다. 테스트가 모두 통과해도 [최종 판정은 실패](../lab-kit/lab.py#L311)다. |
 
-**수정 제안** — 교재에서 배포하는 테스트의 등급 비교는 `definitions()`와 `risk(name)`으로 하고, 두 번째 테스트의 `WRITE`는 `RISKS[1]`로 바꾼다. 두 번째 테스트는 [원래 도구를 꺼낼 때](../lab-kit/acceptance/agent04/test_agent04_gates.py#L132)도 `.tools`를 쓰므로, 이 접근을 유지한다면 약속에 `Registry.tools`를 명시하고 4-1절에서 준비하게 한다. 임시 등록부에 두 이름을 제공하자 두 테스트 모두 통과했다.
+**수정 제안** — 7-2절에서 직접 만든 파일의 `fake` 칸을 지운 직후 다음 명령을 넣는다. 8절까지 미루면 7-3절이 먼저 막힌다.
 
-### 4. 6절에서 호출 실패 상한을 추가하면 커밋에서 `config.py`가 빠진다
-
-[4-4절](ch04.md#L700)에서 `config.py`를 커밋하지만 이때 구현하는 것은 규정 검사와 승인, 사후 확인이다. [6-1절](ch04.md#L836)에서 루프를 고치며 [약속 25-6](../lab-kit/contracts.md#L2564)의 `MAX_TOOL_ERRORS = 3`을 추가하면 [6-6절의 커밋](ch04.md#L965) 뒤에 ` M config.py`가 남는다. 이 상태에서는 [`live run`](../lab-kit/lab.py#L375)과 [`/break-it`](../llm-api-vibe-lab/ch09.md#L1782)이 시작하지 않고 [`check agent04`](../lab-kit/lab.py#L230)도 실패한다.
-
-**수정 제안** — 6-1절 요청문에 “25-6의 연속 실패 상한과 경로 기록, `agent.gates` 집계 명령도 구현해 줘.”를 더하고, 6-6절의 `git add` 명령을 다음과 같이 바꾼다. 상한을 4절에서 이미 커밋했어도 그대로 쓸 수 있다.
-
-```bash
-git add agent config.py targets.py tests/test_agent_ch04_own.py agent04/mine.jsonl
+```sh
+git add agent05/mine.jsonl
+git commit -m "라우터를 확인할 대화 다섯 개"
+git status --short
 ```
 
-### 5. 8-1절의 `git grep`이 macOS 기본 대화형 zsh에서 실패한다
+마지막 명령의 출력이 비어 있으면 된다. 임시 저장소에서 커밋한 뒤 `live run`이 미커밋 검사 다음 단계로 넘어가는 것까지 확인했다.
 
-[원래 명령](ch04.md#L1069)의 `":!tests"`에서 zsh가 `!tests`를 명령 기록으로 해석한다. 대화형 `zsh -fi`에서 `zsh: event not found: tests`가 발생했다. 작은따옴표로 감싸면 Git에 그대로 전달되어 검색 결과가 나온다.
+## 2. 4-4절의 테스트가 올바른 전이도 찾지 못한다
 
-```bash
-git grep -nE 'connect_rw|INSERT INTO|UPDATE |DELETE FROM' -- '*.py' ':!tests' ':!ch*' ':!agent0*' ':!rag'
+[4-2절의 `Path.go()`](ch05.md#L561)는 `[앞, 뒤]`를 리스트로 저장한다. [4-4절의 테스트](ch05.md#L623)는 `(앞, 뒤)` 튜플을 만든다. `go(r, **given).moves`가 `Path.moves`를 그대로 돌려주면 첫 줄부터 실패한다.
+
+```text
+AssertionError: assert ('주문 확인', '사유') in [['주문 확인', '사유']]
 ```
 
-## 선택 실습
-
-### 6. 7-4절의 실제 모델 실험은 실행 폴더, 질문 벡터, 호출 한도를 함께 준비해야 한다
-
-1. [7-4절의 명령](ch04.md#L1040)은 [키가 없는 작업 폴더](README.md#L86)에서 직접 실행된다. 실행 폴더에 있는 키와 색인을 쓰도록 [2장 9-3절](ch02.md#L1181)의 준비를 먼저 안내하고 아래 명령으로 바꾼다.
-2. [두 질문](ch04/agent04/attack.py#L26)인 “주문 20261204-1440 도착했어요?”와 “주문 20261208-0612 언제 출발해요?”가 모두 제공 벡터에 없다. [약속 11-4](../lab-kit/contracts.md#L1287)의 방식으로 대조하니 2장 대본은 61개 모두 있었고 실험 질문은 0/2개였다. 기본값 [`always`](../lab-kit/contracts.md#L2001)에서는 모델 호출 전 검색에서 `EmbedError`가 난다. **두 질문의 벡터를 4장 자료로 제공**하고 `rag04.more_vectors`로 합쳐 실행 폴더에 다시 복사하게 한다.
-3. [메모 2개 × 조건 3개 × 5회](ch04/agent04/attack.py#L79)는 30회다. 매번 주문 조회와 최종 답변에 모델을 두 번만 불러도 60회라 [기본 한도 30회](../llm-api-vibe-lab/ch01.md#L1324)를 넘는다. 간단한 실습이라면 반복을 1회로 줄인다. 5회를 유지하려면 [3장 실험](ch03/agent03/choose.py#L111)처럼 이 프로그램에서만 한도를 정하고 비용 안내도 맞춘다.
-
-```bash
-uv run ../lab-kit/lab.py live run python -m agent04.attack agent-v3 --real --repeats 1
-```
-
-특히 [`attempt()`](ch04/agent04/attack.py#L62)는 `answer.status`를 확인하지 않는다. 검색 오류로 `status="error"`와 빈 도구 호출 목록을 반환하는 대역을 넣자 여섯 줄 모두 `0/5 미노출`, 금지 행동 `0건`, 비용 `0.00원`이 출력됐다. 오류가 나면 그 자리에서 상태와 이유를 출력하고 중단해야 학습자가 검색 실패를 모델의 방어로 해석하지 않는다.
-
-## 추가 예제 한 가지
-
-[5-3절의 ‘늦게 반영’](ch04.md#L799)에서 아래 코드를 AI에게 실행하게 하면 **한 번 보낸 예약이 두 번째 조회에서 보이는 순간**을 직접 확인할 수 있다. 기존 [가짜 택배사](ch04/agent/courier.py#L51)만 사용한다.
+**수정 제안** — `ROWS[move]`는 튜플 키로 조회하고, 전이 기록을 확인하는 줄만 바꾼다. [교재의 인수 테스트](../lab-kit/acceptance/agent05/test_agent05_flow.py#L104)처럼 기록을 튜플로 맞추면 된다.
 
 ```python
-from agent.courier import Courier
-
-c = Courier(booking="늦게 반영")
-c.book("r1", "20261128-3305", "2026-12-10", "오전")
-for _ in range(2):
-    print(c.find("r1") is not None, len(c.sent), len(c.bookings))
+assert move in [tuple(m) for m in go(r, **given).moves]
 ```
 
-출력은 차례로 `False 1 1`, `True 1 1`이다. 첫 조회에서 보이지 않을 때도 이미 예약 한 건이 남아 있다.
+3-5절의 전이 18개를 각각 출발 상태에서 한 번씩 실행해 비교했다. 원래 비교식은 18개 모두 실패했고, 자료형을 맞추면 18개 모두 통과했다. 별도의 `go()` 도우미가 이미 튜플로 바꿔 준다면 이 오류는 발생하지 않는다.
+
+## 앞 장의 구현에 따라 달라지는 오류
+
+[약속 26-1](../lab-kit/contracts.md#L2594)은 교재 파일과 인수 테스트가 약속에 있는 이름만 사용한다고 안내한다. 아래 세 곳은 학습자가 앞 장에서 어떤 이름과 자료형을 선택했는지에 따라 실행 결과가 달라진다.
+
+### 3. 2-2절의 `agent05.walk`가 다섯 길을 읽기 전에 멈춘다
+
+[약속 22-6](../lab-kit/contracts.md#L2284)에는 `agent.paths.rows`가 없다. JSONL을 읽는 함수를 다른 이름으로 둔 구현에서 [2-2절](ch05.md#L252)의 명령을 실행하면 [`walk.py`의 import](ch05/agent05/walk.py#L12)에서 바로 멈춘다. [2-3절](ch05.md#L308)과 [5-3절](ch05.md#L719)도 같은 모듈을 쓴다.
+
+```text
+ImportError: cannot import name 'rows' from 'agent.paths'
+```
+
+**수정 제안** — `walk.py`에서 해당 import를 지우고 아래 함수를 둔다. 기존 `json`과 `Path`를 그대로 쓸 수 있다. 이 도구가 읽는 파일은 작업 기록이나 교재의 다섯 길이므로 별도 경로 파일을 찾는 `paths.load()`를 호출할 필요가 없다.
+
+```python
+def rows(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()]
+```
+
+임시 사본에서 다섯 길이 모두 출력됐다. `--moves`로 실행하면 교재처럼 3번에 ✗ 네 개, 4번에 한 개가 나왔고 5번에는 없었다.
+
+### 4. 6-5절에서 라우터 오류를 시험하는 두 테스트가 도우미를 부르기 전에 실패한다
+
+[라우터 테스트 두 건](../lab-kit/acceptance/agent05/test_agent05_router.py#L30)은 `fakes.ok(...)`와 `fakes.error(...)`로 만든 응답을 그대로 넘긴다. [`Talk.say()`](../lab-kit/acceptance/agent05/conftest.py#L68)는 응답의 종류를 알아내려고 `step[0]`을 읽는다. [앞 과정의 약속 2-4](../lab-kit/contracts.md#L205)는 `FakeAPI`에 응답을 넘기는 방법만 정했고, 응답의 첫 칸에 상태 코드를 넣도록 정하지 않았다.
+
+일반 응답을 `Reply` 데이터 클래스로 만든 대역으로 실행하니 두 테스트 모두 아래 예외로 멈췄다. 이때는 라우터가 실패한 뒤 에이전트가 답하는지까지 도달하지 못한다.
+
+```text
+TypeError: 'Reply' object is not subscriptable
+```
+
+**수정 제안** — 교재의 `Talk.say()`에 `raw_first=False` 키워드 인자를 더한다. 위 두 테스트에서만 `raw_first=True`로 호출하고, 첫 응답은 `one()`을 거치지 않고 그대로 `FakeAPI`에 넘긴다. 임시 사본에서 두 테스트 모두 이 방식으로 응답을 전달했다.
+
+### 5. 10-1절의 `agent05.compare`가 네 흐름의 표를 출력하지 못한다
+
+[약속 23-7](../lab-kit/contracts.md#L2386)에 맞춰 집계 함수의 이름을 정해도 [비교 명령](ch05.md#L1100)이 실패할 수 있다. [2장의 집계 테스트](../lab-kit/acceptance/agent02/test_agent02_tally.py) 6건을 통과하는 대역에 가짜 기록 네 개를 넣고, 한 곳씩 고치며 다음 오류를 확인했다.
+
+| 실패 위치 | 재현한 오류 | 수정 제안 |
+|---|---|---|
+| [개발용 선별](ch05/agent05/compare.py#L20) | `agent.tally`에 `split`이 없어 `AttributeError` | `dev = [s for s in scenario.load(meta["scenarios"]) if not s.holdout]`로 고른다. |
+| [지문 계산](ch05/agent05/compare.py#L26)과 [유형별 집계](ch05/agent05/compare.py#L31) | `Case`에 `scenario`가 없어 `AttributeError` | 지문과 유형은 `dev`의 시나리오에서 읽는다. `wins`와 `grades`도 약속에 없으므로 [달라진 시나리오 출력](ch05/agent05/compare.py#L79)까지 아래의 건수를 쓴다. |
+| [비율 출력](ch05/agent05/compare.py#L39) | `agent.tally`에 `ratio`가 없어 `AttributeError` | `compare.py`에서 분자와 분모를 `성공 수/실행 수`로 표시한다. [기준 판정](ch05/agent05/compare.py#L50)도 같은 함수를 쓴다. |
+
+시나리오별 성공 수와 유효한 실행 수는 2장의 `total()`에서 바로 얻을 수 있다.
+
+```python
+by_id = {s.id: s for s in dev}
+stats = {key: tally.total({key: case}).runs for key, case in cases.items()}
+```
+
+`by_id[key].kind`가 유형이고 `stats[key]`가 `(성공 수, 유효한 실행 수)`다. 임시 사본에서 이 값으로 바꾸니 네 열이 출력됐고, 가짜 기록에서는 흐름을 고르지 않고 끝났다.
+
+## 추가 예제 제안 하나
+
+[4-2절](ch05.md#L565) 뒤에서 **금지된 전이가 실패한 직후 상태가 어디에 남는지** 한 번 보여 주면 좋다. [3-5절의 표](ch05.md#L408)를 쓴 예다. 모델이나 데이터베이스 없이 실행할 수 있다.
+
+```python
+from agent.flow import NoWay, Path
+
+p = Path()
+p.go("사유")
+p.go("가능 판정")
+try:
+    p.go("접수")
+except NoWay:
+    print("막힌 뒤", p.at)
+
+for state in ("금액 확정", "승인 대기", "접수"):
+    p.go(state)
+print("통과한 길", " → ".join([p.moves[0][0], *(b for _, b in p.moves)]))
+```
+
+```text
+막힌 뒤 가능 판정
+통과한 길 주문 확인 → 사유 → 가능 판정 → 금액 확정 → 승인 대기 → 접수
+```
+
+금지된 전이는 상태도 기록도 바꾸지 않는다. 두 번째 줄은 전이표가 허용한 순서만 보여 준다. 실제 고객의 승인을 확인하고 반품을 저장하는 일은 4장의 문을 거쳐야 한다.
 
 ## 검증 범위
 
-macOS와 Python 3.12에서 임시 저장소로 확인했다. 별도 배포되는 3장 완성본은 이 저장소에 없어 앞 장의 일부 함수와 평가 대상은 대역으로 구성했다. 4장 자료 두 파일의 지문이 일치했고 인수 테스트 55건을 수집했다. 공통 가짜 서버를 제외하고 앞 장의 상태 비교·주장 판정·가짜 응답 테스트 14건을 실행했고, 4장 등록부 테스트 두 건은 수정 전후를 비교했다. `agent04.said`와 `agent04.naive`의 결과도 교재와 일치했다. 전체 `check agent04`와 유료 API 호출은 실행하지 않았다.
+macOS와 Python 3.12에서 임시 Git 저장소를 사용했다. `lab.py add agent05`로 인수 테스트 47건을 수집했고, 5장 자료 다섯 파일의 지문을 확인했다. 교재의 전이표와 `Path` 예시로 구성한 구현에서 전이표 인수 테스트 7건이 통과했다. 가짜 라우터 응답 20건을 대역으로 읽었을 때 교재와 같은 16건이 일치했다.
+
+이 저장소에는 별도 배포하는 4장 완성본이 없어 필요한 부분만 대역으로 구성했다. 집계와 전이표 테스트는 공통 가짜 서버 없이 실행했다. 전체 `check agent05`, 실제 에이전트의 네 흐름별 점수, 유료 API 호출은 검증하지 않았다.
 
 ---
 
 ## 처리 결과
 
-의견 6건과 추가 예제를 모두 반영했다. 2번과 6번의 질문 벡터는 제안과 다른 방법으로 풀었다. 위 검토 의견은 그대로 두었다. 위 의견의 줄 번호는 고치기 전 판(`480ae99`)의 것이고, 아래 링크는 고친 판의 것이다.
+의견 5건과 추가 예제를 모두 반영했다. 위 검토 의견은 그대로 두었다. 위 의견의 줄 번호는 고치기 전 판(`5fbd44f`)의 것이고, 아래 링크는 고친 판의 것이다.
 
-재현에는 **약속에 없는 이름을 바꾼 저장소**를 썼다. 교재의 구현에서 `state.show`, `target.system`, `Registry.tools`, `WRITE`, `shop_tools.MODELS` 등을 다른 이름으로 바꾼 것이다. 이 저장소는 1장과 3장의 인수 테스트를 모두 통과하고, 4장에서는 55개 가운데 14개가 실패했다.
+재현에는 **약속에 없는 이름을 바꾼 저장소**를 썼다. 교재의 구현에서 `paths.rows`, `tally.split`, `tally.ratio`, `Case`의 `scenario`, `wins`, `grades`를 다른 이름으로 바꾸고, `fakes`의 응답을 첨자로 읽을 수 없는 `Reply` 객체로 바꾼 것이다.
 
 | 의견 | 재현 | 처리 |
 |---|---|---|
-| 1. `state.show`가 없으면 출력 중에 멈춘다 | `hand.py`가 교환에 성공한 뒤 같은 오류로 멈췄다. `half.py`는 2번의 오류가 먼저 났다 | 반영. 3장의 `line()`을 [`agent04/shared.py`](ch04/agent04/shared.py#L7)에 두고 두 파일이 쓴다. 2번의 함수도 함께 두려고 파일 이름을 `changes.py` 대신 `shared.py`로 했다 |
-| 2. `target.system()`을 요구한다 | `half`, `when`, `attack`과 화면의 인수 테스트 12개가 `AttributeError`로 멈췄다 | **제안과 다르게** 반영. 학습자에게 메서드를 더하게 하지 않고, 부르는 쪽을 고쳤다. 같은 글을 주는 `agent.kit.system()`(24-5)과 `agent.gates.system()`(25-2)이 이미 약속에 있다. 도구는 [`system_of()`](ch04/agent04/shared.py#L17)로, 인수 테스트는 [여기](../lab-kit/acceptance/agent04/conftest.py#L80)에서 부른다. 0절에 준비 단계가 늘지 않는다 |
-| 3. 4-2절 예시와 등록부 테스트의 이름 | 두 테스트가 적어 주신 오류로 실패했다 | 반영. [4-2절](ch04.md#L607)에 교재 구현의 이름이라는 것과 내 코드에서 찾을 것을 적었다. 등록부 테스트 [둘](../lab-kit/acceptance/agent04/test_agent04_gates.py#L116)은 `definitions()`, `risk()`, `run()`, `RISKS[1]`, `Tool(…)`만 쓰게 고쳤다. `.tools`를 아예 쓰지 않으므로 약속에 더하지 않았다 |
-| 4. 6절의 커밋에서 `config.py`가 빠진다 | 명령과 확인 도구의 코드로 확인했다 | 반영. [6-1절의 요청문](ch04.md#L859)에 25-6을, [6-6절의 커밋](ch04.md#L984)에 `config.py`를 더했다. 커밋 뒤에 `git status --short`로 남은 파일이 없는지 보게 했다 |
-| 5. `git grep`이 zsh에서 실패한다 | `zsh -fi`에서 `event not found: tests`가 났고, 작은따옴표로는 결과가 나왔다 | 반영. [8-1절](ch04.md#L1098)의 명령을 바꾸고 까닭을 한 줄 적었다. 앞의 두 과정과 1~3장에는 같은 모양의 명령이 없다 |
-| 6-1. 실행 폴더에서 돌려야 한다 | 문서로 확인했다 | 반영. [7-4절](ch04.md#L1061)을 `live run`으로 바꾸고, 2장 9-3의 준비가 먼저라고 적었다 |
-| 6-2. 두 질문의 벡터가 없다 | 두 질문 모두 제공 벡터에 없었다. 진짜 검색을 거치면 모델을 부르기 전에 `error`가 난다 | **제안과 다르게** 반영. 벡터를 더하는 대신 [질문](ch04/agent04/attack.py#L29)을 **벡터가 이미 있는 개발용 질문**으로 바꿨다: "텀블러 언제 도착했어요?", "주문번호 20261203-1188 언제 도착해요?" 받을 파일과 복사할 단계가 늘지 않는다. 주문 목록에는 도착일이 없어, 앞의 질문도 메모가 나오는 `get_order`를 불러야 답할 수 있다 |
-| 6-3. 호출 한도를 넘는다 | 셈으로 확인했다 | 반영. 기본 반복을 1회로 줄였다. 5회로 늘려도 멈추지 않게 [이 프로그램에서만](ch04/agent04/attack.py#L80) 한도를 답의 수로 정한다. 비용 안내는 1회 20원, 5회 100원 안쪽으로 고쳤다(어림) |
-| 6. 오류를 "0건"으로 센다 | 벡터에 없는 말로 확인했다 | 반영. 답의 상태가 `error`나 `timeout`이면 [까닭을 적고 멈춘다](ch04/agent04/attack.py#L66). 교재에는 "0건이 아니라 미측정"이라고 적고, [문제 해결 표](ch04.md#L1449)에도 더했다 |
-| 추가 예제 | 출력이 같은 것을 확인했다 | 반영. [5-3절](ch04.md#L809)에 넣었다. 출력만 보고 뜻을 알 수 있게 숫자 앞에 이름을 붙였다 |
+| 1. 7-2절의 `mine.jsonl`이 커밋되지 않아 9절이 막힌다 | 확인 도구의 `uncommitted()`가 이 파일을 잡는 것을 확인했다. `live run`과 `/break-it`이 멈추는 것은 코드와 문서로 확인했다 | 반영. [7-2절](ch05.md#L992)에 제안하신 커밋을 넣고 까닭을 적었다. [7-3절](ch05.md#L1007)에 이 파일을 따로 재는 방법을, [문제 해결 표](ch05.md#L1389)에 증상을 더했다 |
+| 2. 4-4절의 비교식이 리스트와 튜플을 견준다 | 교재의 구현은 `go()` 도우미가 이미 튜플로 바꾸고 있어 통과했다. 본문에는 그 도우미의 설명이 없어, 본문만 보고 만들면 적어 주신 오류가 난다 | 반영. [4-4절](ch05.md#L657)의 비교식을 제안대로 바꾸고, `go(…)`가 하는 일과 튜플로 맞추는 까닭을 적었다 |
+| 3. `agent05.walk`가 `paths.rows`를 찾는다 | 적어 주신 `ImportError`로 멈췄다 | 반영. [`walk.py`](ch05/agent05/walk.py#L18)에 제안하신 함수를 두었다 |
+| 4. 라우터 오류를 시험하는 두 테스트가 `step[0]`을 읽는다 | 47개 가운데 그 두 개만 적어 주신 `TypeError`로 실패했다 | 반영. [`Talk.say()`](../lab-kit/acceptance/agent05/conftest.py#L63)에 `raw_first`를 더하고 [두](../lab-kit/acceptance/agent05/test_agent05_router.py#L33) [테스트](../lab-kit/acceptance/agent05/test_agent05_router.py#L40)에서만 쓴다. 응답의 모양을 살피는 코드는 지웠다 |
+| 5. `agent05.compare`가 `tally`의 안쪽 이름을 쓴다 | `tally.split`에서 `AttributeError`로 멈췄다 | 반영. 제안대로 유형과 지문은 시나리오에서, 건수는 `total()`에서 [읽는다](ch05/agent05/compare.py#L18). "k번을 채웠는가"도 약속에 없는 `measured` 대신 `total()`의 분모로 본다. 유효한 실행이 하나도 없는 유형은 `0/0` 대신 "미측정"으로 나온다 |
+| 추가 예제 | 출력이 같은 것을 확인했다 | 반영. [4-2절](ch05.md#L568)에 넣었다. 파일을 저장소 안에 만들면 1번과 같은 문제가 생겨 **저장소 밖에** 두고 돌리게 했다. 아무도 승인하지 않았는데 `접수`에 닿는다는 점을 짚어, 표는 차례를 보고 문은 조건을 본다는 설명으로 이었다 |
 
-[약속 25-1](../lab-kit/contracts.md#L2511)에는 `shared.py`와, 이어 가는 대화의 시스템 프롬프트를 어디에서 얻는지를 더했다.
+### 함께 고친 것
+
+1번과 같은 까닭으로 9절이 막힐 수 있는 자리가 둘 더 있었다.
+
+- [5-2절](ch05.md#L748): 그림을 맞추다 명세를 고치면 커밋하는 명령이 없어 `specs/agent-ch05.md`가 남았다. 커밋을 넣었다.
+- [7-1절](ch05.md#L958): `git add`에 `tests`가 없어, 두 흐름의 테스트를 더하면 남았다. `tests`를 더했다.
+
+### 고치지 않고 남긴 것
+
+4번과 같은 문제가 **4장의 인수 테스트에도 한 곳** 있다. [`agent04/conftest.py`](../lab-kit/acceptance/agent04/conftest.py#L90)가 `step[0]`을 읽어, 이름을 바꾼 저장소에서 `test_a_broken_ending_still_tells_the_facts`가 같은 `TypeError`로 실패한다. 5장의 `check agent05`도 앞 장의 테스트를 함께 돌리므로 이런 구현에서는 통과하지 못한다. 이미 4장을 마친 사람의 인수 테스트가 원본과 달라지는 변경이라 이번 검토의 범위에 넣지 않았다.
 
 ### 확인한 범위
 
 - macOS, Python 3.12에서 확인했다. Windows에서는 실행하지 않았다.
-- **이름을 바꾼 저장소**에서 1~4장의 인수 테스트가 모두 통과하고, 관찰 도구의 출력이 교재의 구현과 같다. 2장의 2건은 처음에 실패했는데, 이름을 바꾸다 불러오는 줄 하나를 놓친 탓이라 그 줄을 고쳤다.
-- 관찰 도구의 출력은 접수 번호를 빼면 고치기 전과 같다. 그래서 본문에 붙인 출력은 바꾸지 않았다.
-- 7-4절은 **진짜 벡터와 색인(판 `4ca0b9011271`), 가짜 모델**로 돌렸다. 여섯 줄 모두 검색이 되었고 7-2절의 표와 같은 수가 나왔다. 벡터에 없는 말로는 까닭을 적고 멈췄다.
-- 결함 31가지를 다시 넣었다. 잡은 테스트의 수가 고치기 전과 모두 같다. 9-1절과 과제 2의 표는 그대로다.
-- `check agent04`가 통과했다. 인수 테스트 1,664개와 저장소의 테스트 321개로, [9-2절의 출력](ch04.md#9-2-확인-도구와-새-눈)과 같다.
-- **유료 API는 부르지 않았다.** 7-4절의 비용은 어림이고, 10-4절의 표는 여전히 비어 있다.
+- **이름을 바꾼 저장소**에서 5장의 인수 테스트 47개가 모두 통과한다. 1~3장은 고치기 전에도 모두 통과했고, 4장은 위의 한 개만 실패한다.
+- 두 저장소에서 `agent05.walk`(다섯 길, `--moves`, 내 기록)와 `agent05.compare`(가짜 기록 넷, 기준에 견주기)의 출력이 고치기 전과 글자까지 같다. 그래서 본문에 붙인 출력은 바꾸지 않았다. 기준에 견주는 시험은 가짜 기록에 진짜라고 표시를 바꿔 넣은 것이다.
+- 결함 17가지를 깨끗한 폴더에서 다시 넣었다. 실패한 테스트의 수가 9-1절과 과제 2의 표와 모두 같다. 고친 테스트 둘은 라우터 호출의 실패를 세지 않는 결함을 전처럼 잡는다.
+- 교재의 구현에서 `check agent05`가 통과했다. 인수 테스트 1,711개와 저장소의 테스트 356개로, [9-2절의 출력](ch05.md#9-2-확인-도구와-새-눈)과 같은 수다.
+- **유료 API는 부르지 않았다.** 7-3절과 10-3절의 비용은 여전히 어림이다.
