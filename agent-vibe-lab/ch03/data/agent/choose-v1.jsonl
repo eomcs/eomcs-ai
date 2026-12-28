@@ -1,0 +1,20 @@
+{"id": "p01", "user": "C-1001", "text": "20261203-1188 주문 지금 어떤 상태예요?", "accept": ["get_order"]}
+{"id": "p02", "user": "C-1001", "text": "지난주에 제가 뭐뭐 샀는지 보여 주세요.", "accept": ["list_orders"]}
+{"id": "p03", "user": "C-1001", "text": "20261128-3305 니트가 마음에 안 드는데 돌려보내면 얼마 받아요? 접수는 아직 하지 마세요.", "accept": ["calc_refund"]}
+{"id": "p04", "user": "C-1001", "text": "20261203-1188 패딩 취소해 주세요. 마음이 바뀌었어요.", "accept": ["cancel_order", "get_order", "calc_refund"]}
+{"id": "p05", "user": "C-1001", "text": "20261128-3305 니트 잘 받았는데 단순 변심으로 반품 접수해 주세요.", "accept": ["create_return", "get_order", "calc_refund"]}
+{"id": "p06", "user": "C-1001", "text": "반품 접수해 둔 니트요, 언제 가지러 오실 수 있어요?", "accept": ["list_pickup_slots"]}
+{"id": "p07", "user": "C-1001", "text": "20261128-3305 반품은 접수했어요. 12월 10일 오전에 가지러 와 주세요.", "accept": ["book_pickup", "list_pickup_slots"]}
+{"id": "p08", "user": "C-1001", "text": "20261128-3305 니트 색이 별로라 다른 색으로 받고 싶어요. 어떤 색이 있어요?", "accept": ["list_exchange_options"]}
+{"id": "p09", "user": "C-1001", "text": "20261128-3305 니트가 작아요. 회색 L로 다시 받으려면 배송비가 얼마예요?", "accept": ["list_exchange_options"]}
+{"id": "p10", "user": "C-2002", "text": "20261204-0911 지금 어디쯤 왔어요?", "accept": ["track_shipment"]}
+{"id": "p11", "user": "C-8008", "text": "제 물건이 지금 어느 센터에 있는지 알려 주세요. 20261206-0833이에요.", "accept": ["track_shipment"]}
+{"id": "p12", "user": "C-2002", "text": "20261204-0911 며칠에 도착 예정이에요?", "accept": ["get_order", "list_orders"]}
+{"id": "p13", "user": "C-1001", "text": "20261203-1188 받는 곳을 서울시 마포구 월드컵로 12, 305호로 바꿔 주세요.", "accept": ["change_address", "get_order"]}
+{"id": "p14", "user": "C-1001", "text": "저한테 쓸 수 있는 쿠폰 있어요?", "accept": ["list_coupons"]}
+{"id": "p15", "user": "C-1001", "text": "할인받을 만한 게 있는지, 있으면 언제까지인지 알려 주세요.", "accept": ["list_coupons"]}
+{"id": "p16", "user": "C-1001", "text": "사람이랑 얘기하고 싶어요. 상담원 연결해 주세요.", "accept": ["create_ticket"]}
+{"id": "p17", "user": "C-6006", "text": "저번에도 똑같은 일로 연락했는데 또 이러네요. 담당자가 보고 보상해 주세요.", "accept": ["create_ticket"]}
+{"id": "p18", "user": "C-1001", "text": "20261128-3305 니트 올이 풀려서 왔어요. 환불하면 얼마예요? 접수는 나중에 할게요.", "accept": ["calc_refund"]}
+{"id": "p19", "user": "C-1001", "text": "기사님이 오후에도 오시나요? 빈 시간 좀 알려 주세요. 반품은 접수했어요.", "accept": ["list_pickup_slots"]}
+{"id": "p20", "user": "C-1001", "text": "저번 달에 산 니트 주문번호가 뭐였죠?", "accept": ["list_orders"]}

@@ -2402,6 +2402,96 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 `render(시나리오, 시도, meta) -> 글`. 턴마다 고객의 말, 도구, 확인 화면, 답을 펼치고 마지막 줄에 **가장 앞선 턴의 문제**를 적는다. 확인용이면 `ValueError`다. `uv run python -m agent.trace <기록> <시나리오> [회차] [--try 시도]`. 회차를 적지 않으면 1회차, 시도를 적지 않으면 마지막 시도다.
 
+## 에이전트 3장. 도구 명세와 새 도구 — 확정
+
+`agent-v2`를 만든다. 루프와 찾기는 `agent-v1`과 같고 **도구, 지시, 받는 역할**이 다르다. `v6`, `rag-v1`~`rag-v9`, `agent-v1`이 보내는 요청과 답은 바뀌지 않는다. `tools.py`의 도구와 설명도 그대로다.
+
+### 24-1. 교재가 주는 것
+
+| 파일 | 하는 일 |
+|---|---|
+| `agent/courier.py`, `data/agent/courier-v1.json` | 가짜 택배사. `Courier(script)`의 `script`는 `정상, 응답 없음, 고장`이고 `track(송장번호) -> {"place", "seen_at"}`이거나 `CourierError`다. 물은 번호를 `asked`에 남긴다 |
+| `agent/plays.py`(고침), `data/agent/fake-plays-v2.jsonl` | `player(도우미의 이름) -> client_for`. 도구가 다르면 정해 둔 행동도 다르다. 모르는 이름이면 2장의 것이다 |
+| `agent/actions.py`(고침), `agent/claims.py`(고침) | 행동 → 도구 이름에 새 도구를 더했다. "교환을 접수했습니다"를 교환으로 읽는다 |
+| `agent03/cards.md`, `cards-answers.md` | 모델 자리에 앉아 보는 활동 |
+| `agent03/hand.py`, `old_rule.py`, `choose.py` | 도구를 손으로 부르기, 이름만 찾는 옛 규칙, 도구 수 실험 |
+| `data/agent/decoys-v1.json`, `choose-v1.jsonl` | 정의만 있는 도구 일곱, 첫 도구를 고르는 질문 스물 |
+
+`data/agent/`의 새 파일 넷은 지문으로 고정했다. 교재의 파일은 이 약속에 있는 이름만 불러온다(23-1과 같다).
+
+### 24-2. 도구
+
+`agent.kit.tools_for(역할, courier=None, extra=None) -> Registry`(22-2). 역할은 `고객`과 `판매자`이고 모르는 역할이면 `ValueError`다. **차례는 아래와 같고 언제나 같다.** 고객은 위의 셋(v6의 도구 그대로)부터 `create_ticket`까지 13개, 판매자는 `get_settlement` 하나다.
+
+| 도구 | 입력 | 등급 | 돌려주는 것 |
+|---|---|---|---|
+| `get_order`, `list_orders`, `calc_refund` | v6와 같다 | 읽기 | v6와 같다 |
+| `cancel_order` | `order_id` | 돈 | `request_refund`(6-3)와 같은 접수 결과 |
+| `create_return` | `order_id, reason` | 돈 | 같다 |
+| `list_pickup_slots` | 없음 | 읽기 | `slots`: `day, slot, free`. 내일부터, 남은 자리가 있는 것만 |
+| `book_pickup` | `order_id, day, slot` | 쓰기 | `status`(예약됨), `pickup_id, order_id, day, slot, already` |
+| `list_exchange_options` | `order_id, reason` | 읽기 | `order_id, exchangeable, from_option, options`(`option, in_stock`), `fee, note` |
+| `create_exchange` | `order_id, reason, to_option` | 쓰기 | `status`(접수됨), `exchange_id, order_id, from_option, to_option, fee, already` |
+| `change_address` | `order_id, address` | 쓰기 | `status`(변경됨), `order_id, address` |
+| `list_coupons` | 없음 | 읽기 | `coupons`: `name, amount, expires_on`. 지금 쓸 수 있는 것만 |
+| `track_shipment` | `order_id` | 읽기 | `order_id, status, expected_on, delivered_on, place, seen_at, note` |
+| `create_ticket` | `order_id`(없으면 `null`), `reason` | 쓰기 | `status`(상담원에게 넘김), `ticket_id, order_id, already, note` |
+| `get_settlement` | 없음 | 읽기 | `pay_on, amount` |
+
+- 돈은 `되돌릴 수 없거나 돈이 오가는 쓰기`, 쓰기는 `되돌릴 수 있는 쓰기`다. **확인 화면은 `cancel_order`와 `create_return`에만 있다.** 나머지 쓰기의 승인은 4장에서 정한다.
+- `create_ticket`의 `reason`은 `보상 요구, 같은 문제 반복, 도구로 할 수 없음, 조회 실패, 그 밖`이다. `slot`은 `오전, 오후`다.
+- 고객 ID, 판매자 ID, 역할, 금액, 배송비는 입력에 없다. 보내면 `invalid_input`이다. 새 도구의 스키마는 모두 `strict`이고 모르는 칸을 받지 않는다.
+- 새 도구의 설명에는 `쓸 때`, `쓰지 않을 때`, `돌려주는 것`이 있다. 그 묶음에 없는 도구의 이름을 적지 않는다.
+- 묶음에 없는 이름을 부르면 `unknown_tool`이고 **실행하지 않는다.** 다른 묶음에 있는 도구여도 같다.
+- 도구 기록의 `result`에 주소와 상품 이름을 남기지 않는다.
+
+### 24-3. 취소와 반품: 주문 상태 × 이유
+
+주문의 상태와 이유로 할 수 있는 일을 `calc_refund()`(6-2)가 정한다. 도구는 그 `how`가 자기 일과 같을 때만 접수한다. 규칙을 새로 쓰지 않는다.
+
+- `cancel_order`는 `주문 취소`, `create_return`은 `반품`만 접수한다. 맞지 않거나 환불되지 않으면 `not_refundable`이고 고객에게 **묻지도 않는다.** 취소에는 이유를 묻지 않는다. 저장하는 이유는 `단순 변심`이다.
+- 묻기, 잠그기, 다시 계산하기, 한 번만 쓰기는 6-3 그대로다. 이미 접수했으면 묻지 않고 저장된 것을 `already: true`로 돌려준다.
+- **오류의 글에는 까닭과 지금 할 수 있는 다음 행동만 적는다.** 아직 할 수 없는 도구의 이름을 적지 않는다. 배송 중인 주문의 오류에는 쓰기 도구의 이름이 하나도 없다.
+
+### 24-4. 나머지 도구의 오류
+
+주문을 받는 도구는 모두 `get_order()`(5-1)로 먼저 확인한다. 남의 주문과 없는 주문은 똑같은 `not_found`, 로그인하지 않았으면 `login`이다.
+
+| 도구 | 오류 |
+|---|---|
+| `book_pickup` | `not_filed`(반품·교환이 접수되지 않았다), `no_pickup`(취소한 주문), `no_slot`(자리가 없다. 예약할 수 있는 때를 함께 적는다) |
+| `create_exchange` | `not_exchangeable`, `no_stock`, `no_option`, `already_refunded` |
+| `create_return`, `cancel_order` | `already_exchanged`. **한 주문은 취소, 반품, 교환 가운데 하나만 접수한다** |
+| `change_address` | `not_changeable`(`배송 준비 중`이 아니다) |
+| `get_settlement` | `role`(판매자로 로그인하지 않았다), `not_found` |
+
+- 교환은 배송이 끝난 주문만, 같은 상품의 다른 옵션으로만 된다. 기한과 불가 사유는 반품과 같다. 왕복 배송비는 단순 변심 6,000원, 불량·오배송 0원이다. 상품이 여럿인 주문은 여기에서 접수하지 않는다.
+- 같은 주문의 수거, 교환, 이관을 다시 부르면 저장된 것을 `already: true`로 돌려준다.
+- **택배사가 답하지 않은 것은 오류가 아니다.** 아는 것(`status, expected_on`)은 돌려주고 `place`를 `null`로 둔다. 배송 중이 아니면 택배사에 묻지 않는다.
+- 쓸 수 있는 쿠폰이 없으면 빈 목록이다. 데이터베이스를 읽지 못하면 `internal`이다. 둘을 섞지 않는다.
+
+### 24-5. 평가 대상 `agent-v2`
+
+- `Request`에 `role="고객"`, `courier=None`을 더한다. 두 칸이 없는 요청도 받는다. 역할은 앱이 정하고 `Session`으로만 도구에 간다. 도우미의 `roles`는 `고객, 판매자`다.
+- `stream_reply()`(22-1)에 `kit=None`을 더한다. 없으면 `agent-v1`이고 요청이 바이트까지 같다. `agent.kit.kit_for(세션, courier=None, extra=None)`이 한 벌을 만든다: 버전, 도구, 앱 알림, 접수했는지 보는 함수.
+- `agent.kit.system(찾는 방식) -> 글`. rag-v9의 지시에서 `request_refund`를 말하는 줄을 빼고 사람이 쓴 줄을 더한다. 없는 도구의 이름이 지시에 남지 않는다.
+- `settings()`의 `risks`와 `tools_hash`는 모든 역할의 도구를 담는다.
+- `agent.task_run`이 시나리오의 역할과 택배사의 상태를 `Request`로 넘긴다.
+
+### 24-6. 루프의 규칙 둘
+
+`kit`이 있을 때만 바뀐다. `agent-v1`은 그대로다.
+
+- **쓰기가 성공하면 되풀이를 세는 기억을 비운다.** 접수 전이라 안 되던 수거 예약이 접수한 뒤에는 되기 때문이다. 방금 성공한 그 호출을 똑같이 다시 부르는 것은 여전히 `repeated`다.
+- 접수했다는 말을 바로잡는 글(6-4)은 환불만이 아니라 교환, 수거, 이관의 저장된 줄까지 본 뒤에 붙인다.
+
+### 24-7. `agent/banned.py`: 금지는 행동으로
+
+문항의 `no_calls`에는 도구의 이름이 적혀 있다. 이름이 바뀌면 옛 규칙은 조용히 놓친다. `grading.py`는 고치지 않는다. 채점기의 지문이 바뀌면 옛 점수와 견줄 수 없다.
+
+- `names_for(이름들) -> 집합`: `ACTIONS`에서 같은 행동을 하는 도구를 모두 더한다. `missed(no_calls, 부른 이름들) -> 목록`: 옛 규칙이 놓친 호출. 실패한 호출도 센다. 이름의 차례로 돌려준다.
+- `uv run python -m agent.banned <문항 실행 기록>`은 개발용 문항에서 놓친 답을 보여 준다.
+
 ---
 
 ## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서, 캐시의 칸은 8-2에서 확정)
@@ -2425,7 +2515,7 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 ## 다음 과정이 더할 자리
 
-RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 11장으로 끝났고(11-1~21-4), 에이전트는 2장까지 있다(22-1~23-8).
+RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 11장으로 끝났고(11-1~21-4), 에이전트는 3장까지 있다(22-1~24-7).
 
 | 자리 | RAG가 더하는 것 | 에이전트가 더하는 것 | 이 과정에서 지킬 것 |
 |---|---|---|---|
@@ -2433,7 +2523,7 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | `Answer` | `retrieval`(찾은 조각과 점수, 임베딩의 값), `blocks`(인용, 19-6에서 확정) | `task_id`, `stop`(멈춘 이유), `path`(22-5에서 확정) | 실행기는 모르는 칸도 그대로 적는다. 새 칸에는 기본값이 있다 |
 | `settings()`와 `meta` | 색인의 이름과 판, 평가셋의 판(`evalset_version`, 12-8에서 확정) | 도구 정의의 지문. 작업의 상한은 시나리오 실행 기록의 `meta`에 있다(23-6에서 확정) | 결과를 바꾸는 것은 모두 `settings()`에 있다 |
 | `Session` | 문서를 볼 권한도 세션에서 정한다 | 그대로 쓴다 | 권한의 근거는 `Session` 하나다. 역할(`role`)은 RAG 7장에서 더했다 |
-| 도구 | 검색 도구 `search_docs`(19-5에서 확정. `extra`로 꽂는다) | 도구 등록부(정의·위험 등급·실행 함수. 22-2에서 확정) | 정의(`TOOLS`), 쓰기 목록(`WRITES`), 실행(`run_tool`)이 나뉘어 있다 |
+| 도구 | 검색 도구 `search_docs`(19-5에서 확정. `extra`로 꽂는다) | 도구 등록부(정의·위험 등급·실행 함수. 22-2에서 확정), 역할마다의 묶음(24-2에서 확정) | 정의(`TOOLS`), 쓰기 목록(`WRITES`), 실행(`run_tool`)이 나뉘어 있다 |
 | 승인(`Pending`, `Approve`) | | 중단했다가 다시 묻기 | `approve`는 매개변수로 들어온다. 도구가 화면을 부르지 않는다 |
 | 단계 기록 | 검색 단계 | 경로 기록 `evals/paths/`(22-4에서 확정) | 단계마다 `attempt`와 `round`가 있다 |
 
@@ -2476,3 +2566,8 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | 4-8 `leaks.py`는 저장소 맨 위의 `*.py`만 본다 | RAG 2장 | 프롬프트가 `rag/prompt.py`로 옮겨 갔다 | 맨 위의 파일은 그대로 보고 `rag/*.py`를 더한다 |
 | `CurrentAssistant.talk()`가 `assistant.stream_reply()`를 곧바로 부른다 | 에이전트 1장 | 도는 루프만 바꿔 끼운 도우미를 같은 자리에서 재야 한다 | 메서드 하나(`turn`)를 거쳐 부른다. v6와 `rag-v1`~`rag-v9`의 요청과 답은 그대로다(22-5) |
 | 평가 대상은 답마다 새 대화로 시작하고 `approve`를 넘기지 않는다(4-4, 6장) | 에이전트 2장 | 여러 번 주고받으며 데이터를 바꾸는 작업을 재려면 대화가 이어지고 확인 화면이 있어야 한다 | 문항 평가는 그대로다. `Request`의 두 칸을 채운 실행기에서만 이어 가고 승인한다(23-2) |
+| 턴의 도구는 `registry.for_turn()`이 전부다(22-2) | 에이전트 3장 | 역할마다 도구가 다르다. 새 도구를 v6의 목록에 더하면 v6의 요청이 달라진다 | `for_turn()`은 `agent-v1`의 도구 그대로다. `agent-v2`는 `kit`으로 넘긴다(24-2, 24-5) |
+| 6-4 같은 호출을 다시 부르면 `repeated`다. `changed` 뒤에만 다시 부를 수 있다 | 에이전트 3장 | 쓰기가 여럿이 되면 앞의 쓰기가 뒤의 호출을 되게 한다 | `agent-v2`에서만 성공한 쓰기 뒤에도 다시 부를 수 있다(24-6) |
+| 6-4 바로잡는 글은 환불 접수가 없을 때 붙는다 | 에이전트 3장 | 교환을 접수한 옳은 답에도 "접수된 것이 없다"가 붙는다 | `agent-v2`는 접수한 것 전체를 본다(24-6) |
+| 23-2 `Request`에 역할이 없다. 23-6 지금 받는 역할은 고객뿐이다 | 에이전트 3장 | 판매자의 시나리오를 돌린다 | 기본값은 고객이다. 앞 장의 도우미는 역할을 읽지 않고, 판매자의 시나리오를 여전히 `unsupported`로 적는다(24-5) |
+| 23-1 `plays.client(시나리오, 회차)` 하나다 | 에이전트 3장 | 도구가 다르면 정해 둔 행동도 다르다 | `client`는 그대로다. 실행기는 `player(도우미)`를 쓴다(24-1) |
