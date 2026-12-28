@@ -11,7 +11,7 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
-from agent import scenario, state
+from agent import scenario
 
 ORDERS = """SELECT o.order_id, o.ordered_on AS 주문한_날, o.status AS 상태, s.expected_on AS 도착_예정, s.delivered_on AS 받은_날, o.shipping_fee AS 낸_배송비,
                    group_concat(p.name || CASE i.option WHEN '' THEN '' ELSE '(' || i.option || ')' END || ' ' || i.quantity || '개 × ' || i.unit_price || '원', ' / ') AS 상품
@@ -36,7 +36,9 @@ def main() -> None:
         with closing(sqlite3.connect(db)) as con:
             match what:
                 case "":
-                    print(f"시작 데이터의 판 {scenario.snapshot_id()} · 오늘은 2026-12-09(수)\n표: " + ", ".join(f"{t} {len(rows)}줄" for t, rows in state.snapshot(db).items()))
+                    tables = [name for name, in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
+                    counts = [f"{t} {con.execute(f'SELECT count(*) FROM {t}').fetchone()[0]}줄" for t in tables]
+                    print(f"시작 데이터의 판 {scenario.snapshot_id()} · 오늘은 2026-12-09(수)\n표: " + ", ".join(counts))
                     show(con, "고객", "SELECT * FROM customers")
                 case "수거":
                     show(con, "수거할 수 있는 자리", "SELECT day, slot, free FROM pickup_slots ORDER BY day, slot")

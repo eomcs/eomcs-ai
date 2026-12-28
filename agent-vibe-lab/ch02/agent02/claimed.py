@@ -12,8 +12,8 @@ import assistant
 import fakes
 import shop
 from agent import loop
+from agent.words import compact, has_key
 from conversation import Conversation
-from grading import compact, has_key
 from tools import Session
 
 ASKED = "지난달에 산 니트 가디건 단순 변심으로 반품해 주세요. 목요일 오전에 가지러 와 주세요."

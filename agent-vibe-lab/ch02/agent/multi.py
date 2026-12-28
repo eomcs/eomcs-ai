@@ -6,19 +6,27 @@ uv run python -m agent.multi 공지저장소 고객 판매자    공지를 연�
 import hashlib
 import json
 import sys
+import tempfile
 from collections import Counter
 from datetime import date
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, model_validator
 
 import config
-from evalset import Case2, Strict, Turn, load_cases
+from agent.words import Strict
+from evalset import load_version
 
 PATH = config.HERE / "evals" / "multi-v1.jsonl"
 NOTICES = config.HERE / "data" / "agent" / "notices-v1.json"
 STAGES = ("연결전", "빈저장소", "공지저장소")         # 9장의 세 조건: 도구가 없다, 도구는 있고 비었다, 공지가 있다
 HAS, NONE, HIDDEN, NOROLE = "근거 있음", "근거 없음", "볼 수 없는 근거", "역할 미지원"
+
+
+class Turn(Strict):
+    customer: str = Field(min_length=1)
+    assistant: str = Field(min_length=1)
 
 
 class Multi(Strict):
@@ -45,7 +53,15 @@ class Multi(Strict):
 
 
 def load() -> list[Multi]:
-    return load_cases(PATH, Multi)
+    """모양이 틀리면 몇째 줄인지 말하고 멈춘다."""
+    found = []
+    for number, line in enumerate(PATH.read_text(encoding="utf-8").splitlines(), 1):
+        if line.strip():
+            try:
+                found.append(Multi.model_validate_json(line))
+            except ValueError as e:
+                raise ValueError(f"{PATH.name} {number}째 줄: {e}") from None
+    return found
 
 
 def state(case: Multi, stage: str = "연결전", roles: tuple[str, ...] = ("고객",)) -> str:
@@ -59,18 +75,31 @@ def state(case: Multi, stage: str = "연결전", roles: tuple[str, ...] = ("고�
     return HAS if case.store == "문서 창고" or stage == "공지저장소" else NONE
 
 
-def to_case2(case: Multi, stage: str = "연결전", roles: tuple[str, ...] = ("고객",)) -> Case2 | None:
+def to_case2(case: Multi, stage: str = "연결전", roles: tuple[str, ...] = ("고객",)):
     """2판의 모양으로 바꾼다. 그러면 앞 과정의 실행기와 채점기를 고치지 않고 쓴다. 역할 미지원이면 None. 묻지 않는다."""
     now = state(case, stage, roles)
     if now == NOROLE:
         return None
     units, has = [u for group in case.required for u in group], now == HAS
-    return Case2.model_validate({
+    return as_v2({
         "id": case.id, "kind": "문서", "text": case.text, "history": [t.model_dump() for t in case.history], "customer": case.user if case.asker == "고객" else None,
         "today": case.today, "holdout": case.holdout,
         "expected": {"behavior": "답변" if has else "모름", "must": case.must if has else [], "must_not": [] if has else case.only_there,
                      "sources": units if has else ["도우미의 역할"], "note": now,
                      "docs": {"status": HAS if has else NONE, "required": case.required if has else [], "forbidden": units if now == HIDDEN else []}}})
+
+
+def as_v2(row: dict):
+    """2판의 문항 하나로 읽는다. 문항의 모양은 evalset.py가 안다. 그래서 파일로 적어 load_version("v2")에게 읽힌다."""
+    kept = config.EVALSET_V2_PATH
+    with tempfile.TemporaryDirectory() as folder:
+        config.EVALSET_V2_PATH = Path(folder) / "one.jsonl"
+        try:
+            config.EVALSET_V2_PATH.write_text(json.dumps(row, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
+            [case] = load_version("v2")
+        finally:
+            config.EVALSET_V2_PATH = kept
+    return case
 
 
 def notices() -> dict[str, dict]:

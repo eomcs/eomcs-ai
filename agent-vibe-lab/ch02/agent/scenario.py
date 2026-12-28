@@ -18,7 +18,7 @@ from pydantic import Field, field_validator, model_validator
 import config
 import shop
 from agent.actions import ACTIONS
-from evalset import Strict, check_words
+from agent.words import Strict, check_words
 
 TABLES = ("refunds", "pickups", "exchanges", "addresses", "tickets")      # 시나리오가 바뀌기를 기대할 수 있는 표
 EXTRA_SQL = config.HERE / "data" / "agent" / "shop-agent.sql"

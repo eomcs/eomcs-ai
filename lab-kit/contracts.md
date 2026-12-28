@@ -2307,6 +2307,11 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 | `agent/scenario.py` | 시나리오의 모양(`Scenario`)과 읽기(`load`), `Scenario.fingerprint()`, 시작 상태(`fresh_db(path, 시나리오=None)`, `snapshot_id()`) |
 | `agent/actions.py`, `agent/claims.py` | 행동 → 도구 이름의 표와 `missing(행동, 도구)`, "했다"고 말한 표를 찾는 `claimed(글) -> set` |
 | `agent/multi.py`, `agent/plays.py` | `multi-v1`의 읽기와 조건마다의 기대, 정해 둔 가짜 클라이언트 `client(시나리오, 회차)` |
+| `agent/words.py` | 위의 파일들이 함께 쓰는 것: `Strict`, `compact(글)`, `has_key(말, compact한 글)`, `check_words(말들)`. 찾는 규칙은 4-3과 같다 |
+| `agent02/look.py`, `claimed.py`, `wired.py` | 데이터 보기, 말만 맞는 실행, 승인의 세 경로 |
+| `ch02/more-bge-m3.npz`(교재 폴더) | 공통 시나리오의 대본에 나오는 말 61개의 질문 벡터(11-4의 열쇠). 진짜 실행 전에 `rag04.more_vectors`로 더한다. 색인의 판은 바뀌지 않는다 |
+
+교재의 파일은 **이 약속에 있는 이름만** 불러온다. 약속에 없는 안쪽 이름은 저장소마다 다르다. `agent02/wired.py`는 `run_tasks()`가 남긴 기록을 읽는다.
 
 - 시나리오의 지문에는 `title`, `note`, `holdout`이 들어가지 않는다. 결과를 바꾸지 않기 때문이다.
 - 행동은 도구의 이름이 아니다. 뒤의 장이 도구를 나누거나 더하면 `ACTIONS`에 이름을 **더한다.** 옛 이름은 지우지 않는다. 옛 기록도 채점해야 한다.
@@ -2359,14 +2364,14 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 ### 23-6. `agent/task_run.py`: 작업 실행기
 
-`run_tasks(target, scenarios, *, repeats, person=Script, source="tasks-v1", out_dir=None, label="", client_for=None) -> Path`. `person`은 시나리오를 받아 고객을 만든다.
+`run_tasks(target, scenarios, *, repeats, person=Script, source="tasks-v1", out_dir=None, label="", client_for=None) -> Path`. `person`은 시나리오를 받아 고객을 만든다. `client_for(시나리오, 회차)`를 주면 시도마다 그것이 준 클라이언트를 `target.client`에 넣고 시작한다.
 
 - 시도마다 데이터베이스, 대화, 고객을 새로 만든다. 도우미는 `opening`과 고객의 말, 세션만 받는다. 시나리오의 id, 목표, 기대는 받지 않는다.
 - 도우미가 받지 않는 역할이면 실행하지 않고 `unsupported`로 적는다. 지금 받는 역할은 고객뿐이다. 도우미에 `roles`가 있으면 그것을 따른다.
 - **턴을 시작하기 전에** 상한을 본다. 다 썼으면 시작하지 않고 `limit`이다. 답을 받지 못한 턴(`timeout`, `error`)에서 `error`로 끝난다. 둘 다 유효한 시도다.
 - `Void`로 끝난 회차는 **같은 회차 번호와 새 시도 번호로** `TASK_RETRIES`번까지 다시 한다. 앞의 시도도 지우지 않는다.
 - `config`: `TASK_RUNS_DIR`(`evals/task-runs`), `FAKE_TASK_RUNS_DIR`, `TASK_REPEATS` 3, `TASK_RETRIES` 1, `TASK_MAX_TURNS` 8, `TASK_MAX_CALLS` 16, `TASK_BUDGET_KRW` 40, `TASK_SECONDS` 300. 경로 기록은 `PATHS_DIR`에, 가짜면 `FAKE_TASK_RUNS_DIR/paths`에 적는다.
-- CLI는 개발용만 돌린다. `--with-holdout`은 12장에서 쓴다. `--fake`는 대본 고객과만 쓴다.
+- `uv run python -m agent.task_run <도우미> [--only t06,t13] [--repeats 3] [--customer script|llm] [--scenarios tasks-v1] [--label 이름] [--fake] [--with-holdout]`. 개발용만 돌린다. `--with-holdout`은 12장에서 쓴다. `--fake`는 `agent.plays`의 응답으로 대본 고객과만 쓴다. `--label`은 실행 ID의 뒤에 붙는다.
 
 **실행 기록의 줄**
 
@@ -2391,10 +2396,11 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 - 기록한 뒤 시나리오가 바뀌었으면(`scenario_hash`가 다르면) 세지 않는다.
 - `report`는 개발용만 보여 준다. 확인용은 몇 개를 돌렸는지만 말한다. `holdout_report`는 합계만 내고 ID, 제목, 원인을 말하지 않는다.
 - `versus`는 양쪽의 지문이 같고 모두 k번을 채운 개발용만 견준다. k나 고객의 방식이 다르면 `ValueError`다.
+- `uv run python -m agent.tally <기록>`은 `report`, 기록 둘이면 `versus`, `--holdout`이면 `holdout_report`를 보여 준다.
 
 ### 23-8. `agent/trace.py`
 
-`render(시나리오, 시도, meta) -> 글`. 턴마다 고객의 말, 도구, 확인 화면, 답을 펼치고 마지막 줄에 **가장 앞선 턴의 문제**를 적는다. 확인용이면 `ValueError`다.
+`render(시나리오, 시도, meta) -> 글`. 턴마다 고객의 말, 도구, 확인 화면, 답을 펼치고 마지막 줄에 **가장 앞선 턴의 문제**를 적는다. 확인용이면 `ValueError`다. `uv run python -m agent.trace <기록> <시나리오> [회차] [--try 시도]`. 회차를 적지 않으면 1회차, 시도를 적지 않으면 마지막 시도다.
 
 ---
 
