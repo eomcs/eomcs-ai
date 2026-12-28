@@ -253,3 +253,28 @@ sha256 = "2c92b7ea2711ad8d38948bb830252894b361e19f6cefdbe0e836b11f1031851f"
 since = "agent04"
 file = "data/agent/claims-v1.jsonl"
 sha256 = "4fc6fdf1319db64910efdf163ff8bad44d0dd49face643a753a90a59e09379d3"
+
+[[fingerprint]]
+since = "agent05"
+file = "data/agent/fake-plays-v4-fixed.jsonl"
+sha256 = "c8f69c8fa7ea3a895061d80b7941839675833c802b0a25ad034445e84e54b914"
+
+[[fingerprint]]
+since = "agent05"
+file = "data/agent/fake-plays-v4-mixed.jsonl"
+sha256 = "1eba67b4d416fca58ec488b9d8fb1a11ba6ed104454406d965dca800fdf9a730"
+
+[[fingerprint]]
+since = "agent05"
+file = "data/agent/fake-plays-v4-plan.jsonl"
+sha256 = "8c90847d73970813a7a50cd365823e3a05a741cf294945d8afd9d1b6baabfaf2"
+
+[[fingerprint]]
+since = "agent05"
+file = "data/agent/routes-v1.jsonl"
+sha256 = "2f5a139ae6fe8b9dfb70effdb08c158d956c3d2588f8a94b1d4cedce53cb0d87"
+
+[[fingerprint]]
+since = "agent05"
+file = "data/agent/walks-v1.jsonl"
+sha256 = "66a3f2598cd9ca28d287020adb960a32bc9e9f2311779b2b74f45a3ca7799754"
