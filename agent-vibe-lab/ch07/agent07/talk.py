@@ -87,7 +87,7 @@ def main() -> None:
 
 def speak(args, here: Path, note: Path, now: dict) -> None:
     import fakes
-    from agent import cuts
+    from agent import cuts, gates
     from agent.courier import Courier
     from conversation import Conversation
     from targets import Request, make_target
@@ -99,7 +99,8 @@ def speak(args, here: Path, note: Path, now: dict) -> None:
     reading = [fakes.ok(json.dumps(READING | given, ensure_ascii=False))] if said else []        # 이어 갈 때는 넣지 않는다. 라우터가 읽은 것은 저장되어 있어야 한다
     target.client = fakes.FakeAPI(*reading, fakes.streamed(SHIPPED)).client()
     chat = here / "chats" / f"{now['id']}.json"
-    conversation = Conversation(target.system()) if now["id"] is None else Conversation.load(chat, target.system()) if chat.exists() else Conversation(target.system(), id=now["id"])
+    system = gates.system(config.RAG_FIND)
+    conversation = Conversation(system) if now["id"] is None else Conversation.load(chat, system) if chat.exists() else Conversation(system, id=now["id"])
     now["id"] = conversation.id
     note.write_text(json.dumps(now, ensure_ascii=False), encoding="utf-8")                      # 꺼지기 전에 적어 둔다
     print(f"[{when:%m월 %d일 %H시}] " + (f"고객: {text}" if said else {"yes": "확인 화면에서 '네'", "no": "확인 화면에서 '아니요'", "go": "이어서"}[args.act]))

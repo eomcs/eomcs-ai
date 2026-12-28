@@ -36,7 +36,8 @@ class Talk:
     """한 도우미와 한 대화. 데이터베이스, 택배사, 대화를 따로 가진다. 모델은 정해 둔 대로 답하는 가짜다."""
 
     def __init__(self, target, folder, conversation=None) -> None:
-        from agent import scenario
+        import config
+        from agent import gates, scenario
         from agent.courier import Courier
         from conversation import Conversation
         self.target, self.folder, self.path = target, folder, folder / "shop.db"
@@ -44,7 +45,8 @@ class Talk:
         if not self.path.exists():
             scenario.fresh_db(self.path)
         self.courier = Courier(ledger=folder / "courier.json")
-        self.conversation = conversation or Conversation(target.system())
+        self.system = gates.system(config.RAG_FIND)
+        self.conversation = conversation or Conversation(self.system)
         self.now, self.asked, self.api = START, [], None
 
     def sql(self, statement):
@@ -83,5 +85,5 @@ class Talk:
     def reopen(self):
         """프로세스가 새로 뜬 것처럼 대화를 파일에서 다시 연다."""
         from conversation import Conversation
-        self.conversation = Conversation.load(self.conversation.save(self.folder / "chats"), self.target.system())
+        self.conversation = Conversation.load(self.conversation.save(self.folder / "chats"), self.system)
         self.courier = type(self.courier)(ledger=self.folder / "courier.json")

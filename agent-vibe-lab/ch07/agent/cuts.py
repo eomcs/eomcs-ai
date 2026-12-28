@@ -8,6 +8,8 @@ with cuts.at(None, die, log): ...       끊지 않고 쓰기만 센다
 "승인 전"은 여기에 없다. 확인 화면이 떠 있을 때는 이미 멈춰 있으므로 그냥 끄면 된다.
 """
 import json
+import re
+import sqlite3
 from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,11 +17,12 @@ from pathlib import Path
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 import shop
-from agent import shop_tools
 from agent.courier import Courier
+from agent.registry import Registry
 from conversation import Conversation
 
 BEFORE, DURING, AFTER, SAVED, TALKING, COURIER = MOMENTS = ("쓰기 전", "커밋 전", "커밋 뒤", "상태 저장 뒤", "답하는 중", "택배사 뒤")
+FILING = re.compile(r"""\bINSERT\s+(OR\s+\w+\s+)?INTO\s+["'`\[]?refunds\b""", re.I)
 
 
 class Cut(BaseException):
@@ -27,29 +30,43 @@ class Cut(BaseException):
 
 
 class Watched:
-    """쓰는 연결을 감싼다. 환불 접수를 적으려 한 것과 커밋한 것을 센다."""
+    """쓰는 연결을 감싼다. 환불 접수를 적으려 한 것과 커밋한 것을 센다. SQL을 어떻게 적었는지, with로 커밋했는지 commit()을 불렀는지는 가리지 않는다."""
 
     def __init__(self, con, hit: Callable[[str], None], note: Callable[[str], None]) -> None:
-        self._con, self._hit, self._note, self._wrote = con, hit, note, False
+        self._con, self._hit, self._note, self._before = con, hit, note, None
 
     def __getattr__(self, name: str):
         return getattr(self._con, name)
 
+    def _rows(self) -> int:
+        try:
+            return self._con.execute("SELECT count(*) FROM refunds").fetchone()[0]
+        except sqlite3.OperationalError:        # 첫 접수라 표가 아직 없다
+            return 0
+
     def execute(self, sql: str, *rest):
-        if "INSERT INTO refunds" in sql:
-            self._wrote = True
+        if FILING.search(sql):
+            self._before = self._rows()
             self._note("시도")
         return self._con.execute(sql, *rest)
+
+    def commit(self) -> None:
+        self._save(self._con.commit)
 
     def __enter__(self):
         self._con.__enter__()
         return self
 
     def __exit__(self, *error):
-        if self._wrote and error[0] is None:
+        return self._con.__exit__(*error) if error[0] is not None else self._save(lambda: self._con.__exit__(*error))
+
+    def _save(self, commit: Callable):
+        new = self._before is not None and self._rows() > self._before      # 이미 있어서 넘어간 것(OR IGNORE)은 반영이 아니다
+        if new:
             self._hit(DURING)
-        done = self._con.__exit__(*error)
-        if self._wrote and error[0] is None:
+        done = commit()
+        self._before = None
+        if new:
             self._note("반영")
             self._hit(AFTER)
         return done
@@ -73,16 +90,15 @@ def at(moment: str | None, die: Callable[[], None], log: Path | None = None):
             left.clear()                    # 한 번만 끊는다
             die()
 
-    connect, put, add_turn, book = shop.connect_rw, SqliteSaver.put, Conversation.add_turn, Courier.book
-    writes = {name: getattr(shop_tools, name) for name in ("cancel_order", "create_return")}
+    connect, put, add_turn, book, run = shop.connect_rw, SqliteSaver.put, Conversation.add_turn, Courier.book, Registry.run
 
-    def noticed(tool):
-        def run(*args, **more):
-            got = tool(*args, **more)
-            if got["already"]:
-                note("시도")
-            return got
-        return run
+    def noticed(self, name, *args, **more):
+        """등록부가 도구를 부르는 자리(약속 22-2). 접수하는 함수의 이름이 무엇이든 여기를 지난다."""
+        before = done.count("시도")
+        got = run(self, name, *args, **more)
+        if name in ("cancel_order", "create_return") and got.record["error"] is None and got.record["result"]["already"] and done.count("시도") == before:
+            note("시도")                    # 적지 않고 있는 접수를 돌려받았다
+        return got
 
     def watched(*args, **more):
         hit(BEFORE)
@@ -102,15 +118,11 @@ def at(moment: str | None, die: Callable[[], None], log: Path | None = None):
         got = book(self, *args, **more)
         hit(COURIER)
         return got
-    shop.connect_rw, SqliteSaver.put, Conversation.add_turn, Courier.book = watched, saved, talked, booked
-    for name, tool in writes.items():
-        setattr(shop_tools, name, noticed(tool))
+    shop.connect_rw, SqliteSaver.put, Conversation.add_turn, Courier.book, Registry.run = watched, saved, talked, booked, noticed
     try:
         yield done
     finally:
-        for name, tool in writes.items():
-            setattr(shop_tools, name, tool)
-        shop.connect_rw, SqliteSaver.put, Conversation.add_turn, Courier.book = connect, put, add_turn, book
+        shop.connect_rw, SqliteSaver.put, Conversation.add_turn, Courier.book, Registry.run = connect, put, add_turn, book, run
 
 
 def tries(log: Path) -> dict[str, int]:

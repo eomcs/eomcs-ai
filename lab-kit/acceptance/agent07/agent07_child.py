@@ -14,12 +14,12 @@ import config  # noqa: E402
 config.CHECKPOINT_PATH, config.LOG_PATH, config.EMBED_LOG_PATH = folder / "checkpoints.db", folder / "calls.jsonl", folder / "embed.jsonl"
 
 from agent07_help import Talk  # noqa: E402
-from agent import cuts  # noqa: E402
+from agent import cuts, gates  # noqa: E402
 from conversation import Conversation  # noqa: E402
 from targets import make_target  # noqa: E402
 
 target = make_target("agent-v6", fake=True)
-talk = Talk(target, folder / "talk", Conversation(target.system(), id=id))
+talk = Talk(target, folder / "talk", Conversation(gates.system(config.RAG_FIND), id=id))
 with cuts.at(moment, lambda: os._exit(9), folder / "writes.jsonl"):
     talk.resume("승인", screen={"id": screen})
     talk.conversation.save(folder / "chats")

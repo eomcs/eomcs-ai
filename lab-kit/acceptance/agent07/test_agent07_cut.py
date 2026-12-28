@@ -19,12 +19,12 @@ def cut(made, tmp_path_factory, monkeypatch):
     """순간마다 자식 프로세스를 하나씩, 한꺼번에 띄운다. 꺼진 뒤의 폴더를 테스트가 나누어 쓴다."""
     import config
     if not RUNS:
-        for name in [*TABLE, *(f"{n}+" for n in CHANGED)]:
+        for name in [*TABLE, *(f"{n}+" for n in CHANGED), "쓰기 전~"]:
             folder = tmp_path_factory.mktemp("cut")
             monkeypatch.setattr(config, "CHECKPOINT_PATH", folder / "checkpoints.db")
             talk = Talk(made("agent-v6"), folder / "talk")
             first = talk.ask(*((ASK_RETURN, RETURN) if name == "택배사 뒤" else (ASK_CANCEL, CANCEL)))
-            RUNS[name] = (folder, talk, first, subprocess.Popen([sys.executable, str(CHILD), str(folder), talk.conversation.id, first.screen["id"], name.rstrip("+")]))
+            RUNS[name] = (folder, talk, first, subprocess.Popen([sys.executable, str(CHILD), str(folder), talk.conversation.id, first.screen["id"], name.rstrip("+~")]))
         for *_, child in RUNS.values():
             assert child.wait(120) == 9, "정해 둔 순간에 꺼지지 않았다"
 
@@ -67,6 +67,13 @@ def test_the_world_moved_while_it_was_off(cut, moment):
     again = carry_on(folder, talk)
     assert again.stop == "waiting" and again.screen["amount"] == 79000 and talk.rows("refunds") == []
     assert talk.resume("거절", screen=again.screen).stop == "answered" and talk.rows("refunds") == []
+
+
+def test_an_approval_dies_while_it_is_off(cut):
+    """살아 있을 때 답했다. 쓰기 전에 꺼졌고, 켜졌을 때는 만료되어 있다. 답한 때가 아니라 쓰는 때를 본다."""
+    folder, talk, first = cut("쓰기 전~")
+    done = carry_on(folder, talk, hours=25)
+    assert done.stop == "answered" and done.screen is None and talk.rows("refunds") == []
 
 
 def test_the_receipt_is_still_there_in_json(cut):
