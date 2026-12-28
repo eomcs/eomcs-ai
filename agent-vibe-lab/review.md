@@ -1,115 +1,71 @@
-# 6장 「LangChain과 LangGraph」 실습 검토
+# 6장 「LangChain과 LangGraph」 재검토
 
 > 처리 결과는 [문서 끝](#처리-결과)에 있다.
 
-**먼저 [3-6절](ch06.md#L496)에 그림을 뽑을 그래프를 만드는 코드를 넣는 것을 권한다.** 앞의 실습을 모두 실행해도 이 절의 `graph`는 만들어지지 않는다. 그 밖에는 본문의 예시를 연결하는 방식이나 파일을 추가한 시점에 따라 실행이 막히는 경우를 구분해 적었다.
+이전 의견 6건의 반영 내용을 확인했다. **추가로 권하는 수정은 6-5절의 `play()` 호출과 3-1절의 라우터 예시 두 곳이다.** 둘 다 학습자가 앞 절에서 만든 코드에 따라 실행이 멈추는 경우다.
 
-## 1. 3-6절에서 그림을 출력할 수 없다
+## 1. 6-5절의 JSON 테스트가 5-2절의 도우미로 실행되지 않는다
 
-앞 절의 `uv run python -m agent06.basics …`는 명령마다 새 프로세스에서 끝난다. [`ways()`의 `graph`](ch06/agent06/basics.py#L54)도 함수 안에서만 쓰는 변수다. 새 파이썬 세션에서 본문의 한 줄을 실행하면 다음 오류가 난다.
+[5-2절](ch06.md#L673)은 `play()`가 시나리오 **하나**를 실행한다고 설명하고 `play(name, case, repeats=3)`으로 호출한다. [6-5절](ch06.md#L884)은 같은 도우미에 `play("agent-v5", "t03", "t17")`처럼 시나리오 **둘**을 한 번에 넘긴다.
+
+5-2절에 맞춰 `def play(name, case, *, repeats=1)`로 만든 도우미에 6-5절의 테스트를 그대로 넣고 실행했다. 그래프를 한 번도 실행하기 전에 실패했다.
 
 ```text
-NameError: name 'graph' is not defined
+TypeError: play.<locals>.play() takes 2 positional arguments but 3 were given
 ```
 
-**추가 예제 제안** — 작업 폴더에서 `uv run python`을 실행하고 아래 코드를 입력한다. [교재의 `line()`](ch06/agent06/basics.py#L28)이 이미 컴파일한 그래프를 돌려주므로 `compile()`을 다시 부르면 `AttributeError`가 난다.
+**수정 제안** — 6-5절에서 `play()`를 부르는 한 줄만 다음과 같이 바꾼다. 여러 시나리오를 받는 도우미에서도 쓸 수 있다.
 
 ```python
-from agent06.basics import line
-
-def judge(s):
-    return {"path": ["judge"]}
-
-def file(s):
-    return {"path": ["file"]}
-
-graph = line(judge, file)
-print(graph.get_graph().draw_mermaid())
+    for case in ("t03", "t17"):
+        play("agent-v5", case, repeats=1)
 ```
 
-출력에서 `__start__ → judge → file → __end__` 순서로 화살표 세 개를 확인할 수 있다.
+[교재의 가짜 응답](ch05/data/agent/fake-plays-v4-mixed.jsonl)을 작은 그래프에 한 턴씩 넣어 다시 실행했다. 첫 회차에서 `t03`은 상태 3개, `t17`은 2개를 모았고 기존 JSON 검증식이 통과했다.
 
-## 2. 본문 예시를 연결할 때 발생하는 오류
+## 2. 3-1절의 라우터가 5장에서 정하지 않은 두 가지를 가정한다
 
-### 3-3절의 두 줄을 같은 그래프에 등록하면 실험 전에 멈춘다
+[수정된 라우터](ch06.md#L424)는 `loop.reading.model_dump() if loop.reading else None`으로 값을 꺼낸다. `loop.reading`을 미리 `None`으로 초기화하고 `Reading`을 Pydantic 모델로 만든 구현에서는 정상 동작한다. 다음 두 경우에는 각각 오류를 재현했다.
 
-[`agent06.basics ways`](ch06/agent06/basics.py#L54)는 정상 실행된다. 다만 [본문의 두 줄](ch06.md#L448)을 같은 `graph`에 차례로 실행하면 두 번째 등록에서 다음 오류가 난다. 본문이 관찰하려는 `KeyError 'flie'`까지 가지 못한다.
+| 5장에서 만든 코드 | 6장 실행 결과 |
+|---|---|
+| `read(loop)`를 호출할 때 처음으로 `loop.reading`을 만든다. [5장 라우터](ch05.md#L862)는 판매자일 때 그 호출 전에 돌아온다. | [판매자 대화](../lab-kit/acceptance/agent06/agent06_help.py#L80)에서 `if loop.reading`을 평가하다가 `AttributeError: 'Loop' object has no attribute 'reading'`이 난다. |
+| `Reading`을 일반 `@dataclass`로 만든다. [약속 26-3](../lab-kit/contracts.md#L2613)의 일곱 칸과 [5장 테스트](../lab-kit/acceptance/agent05/test_agent05_reader.py#L22)의 속성 접근은 그대로 지원한다. | 반품 요청을 정상적으로 읽은 뒤 `AttributeError: 'Reading' object has no attribute 'model_dump'`가 난다. |
 
-```text
-ValueError: Branch with name `None` already exists for node `judge`
-```
-
-코드 위에 “아래 두 줄은 서로 다른 그래프에 한 줄씩 적용한다. 두 경우를 한꺼번에 실행하려면 위의 `ways` 명령을 쓴다.”라고 적으면 충분하다.
-
-### 3-1절에서 5장의 Reading 객체를 그대로 넣으면 사유를 읽지 못한다
-
-[5장 인수 테스트](../lab-kit/acceptance/agent05/test_agent05_reader.py#L22)는 `got.reason`처럼 속성으로 읽는다. [6장 `ask_reason()`](ch06.md#L411)은 `s["reading"]["reason"]`으로 읽는다. 5장의 `Reading`을 Pydantic 모델로 만든 경우, 라우터가 그 객체를 그대로 넘기면 다음 오류가 난다.
-
-```text
-TypeError: 'Reading' object is not subscriptable
-```
-
-라우터가 읽기에 성공하고 **취소·반품 접수로 판정한 분기**에서 아래처럼 상태에 담는 예를 한 줄 덧붙인다. 이미 딕셔너리로 변환해 넘긴다면 수정할 필요가 없다.
+**수정 제안** — 3-1절에서 `yes, why = flows.route(loop)` 다음에 아래처럼 약속에 있는 일곱 칸만 옮긴다. 5장 파일을 고치지 않고도 다음 노드가 딕셔너리로 읽을 수 있다.
 
 ```python
-return {"reading": reading.model_dump(mode="json"), "to": "주문 확인"}
+    r = getattr(loop, "reading", None)
+    fields = ("ask", "product", "order_id", "reason", "day", "slot", "rest")
+    reading = {key: getattr(r, key) for key in fields} if r is not None else None
+    return {"route": yes, "why": why, "to": FIND if yes else END, "reading": reading}
 ```
 
-### 6-2절에서 라우터까지 전이표로만 연결하면 첫 전이가 실패한다
+이 코드로 판매자와 읽기 실패는 에이전트로 넘어갔다. Pydantic 모델과 데이터 클래스 모두 반품 요청에서 `사유` 노드가 값을 읽었고, JSON으로 저장했다가 읽은 상태가 원래 값과 같았다.
 
-[`build()` 예시](ch06.md#L716)에서 `NODES`에 라우터와 상태 열 개를 모두 넣고 시작점을 라우터에 연결해 실행했다. [5장 전이표](ch05.md#L406)에는 라우터에서 출발하는 줄이 없다. 따라서 `ways["라우터"]`에는 `END`만 남아 반품 요청이 첫 단계에서 막힌다.
+## 재검증 범위
 
-```text
-NoWay: 표에 없는 전이: 라우터 → 주문 확인
-```
+수정한 3-3절과 3-6절은 본문대로 실행됐다. 6-2절의 `build()`를 넣은 작은 그래프에서 구조 검사 4개가 통과했다. 임시 Git 저장소에서 6-5절과 7-4절의 커밋 후 모두 `git status --short` 출력이 비었다.
 
-[약속 27-3](../lab-kit/contracts.md#L2697)에 따라 `ways`를 만든 직후, **반복문에 들어가기 전에** 다음 두 줄을 보여 준다. 생략한 부분에서 라우터를 별도로 등록하는 구현이라면 중복해서 넣지 않는다.
-
-```python
-ways["라우터"] = ["주문 확인", END]
-graph.add_edge(START, "라우터")
-```
-
-이렇게 연결한 작은 그래프에서 첫 전이가 성공했고 [그래프 구조를 검사하는 인수 테스트 네 개](../lab-kit/acceptance/agent06/test_agent06_graph.py#L12)가 모두 통과했다.
-
-## 3. 실습 중 추가한 파일이 남으면 다음 명령이 거부된다
-
-아래 두 변경을 각각 임시 Git 저장소에서 재현했다. [확인 도구의 `live run`](../lab-kit/lab.py#L375)은 두 경우 모두 API를 호출하기 전에 멈췄다.
-
-```text
-멈춤 — 작업 폴더에 커밋하지 않은 변경이 있다. 진짜 호출은 커밋한 코드로만 한다
-```
-
-| 변경이 생기는 경우 | 막히는 단계 | 최소 수정 |
-|---|---|---|
-| [4-4절의 지시](ch06.md#L594)에 따라 AI가 `docs/agent-todo.md`에 개선점을 적었다. [6-5절](ch06.md#L852)의 커밋에서 이 파일이 빠진다. | [8-2절](ch06.md#L971)의 선택 실습. 건너뛰어도 [9-1절](ch06.md#L1049)의 [`/break-it` 시작 조건](../llm-api-vibe-lab/ch10.md#L1010)과 [9-2절의 필수 검사](../lab-kit/lab.py#L230)에 걸린다. | 파일을 작성했다면 6-5절 커밋 직전에 `git add docs/agent-todo.md`를 실행한다. |
-| [9-2절](ch06.md#L1107)에서 JSON 저장 테스트를 `tests/test_agent_ch06_own.py`에 처음 추가했다. 이후 커밋은 `evals`와 `docs`만 담는다. | [10-2절](ch06.md#L1153)의 선택 실습이 멈춘다. 건너뛰면 [과제 2](ch06.md#L1433)의 `/break-it`이 시작되지 않는다. | 테스트 추가 지시를 [6-5절의 테스트 실행 직전](ch06.md#L841)으로 옮긴다. 기존 `git add … tests`에 포함되고 9-2절 검사에서도 검증된다. |
-
-## 검증 범위
-
-Python 3.12.16, LangChain 1.7.1, LangGraph 1.3.5, langchain-anthropic 1.9.2, anthropic 2.20.0을 사용했다. 로컬 가짜 서버로 2절의 `create_agent` 쪽과 3절의 `basics` 네 실험을 실행했다. 6장 인수 테스트 48개가 수집되는 것을 확인했다. 이 저장소에는 학습자가 만드는 5장 완성본이 없어 두 도우미의 72개 작업 비교와 전체 인수 테스트는 재현하지 못했다. 유료 API는 호출하지 않았다.
+Python 3.12.16과 LangGraph 1.3.5를 사용했다. 학습자의 5장 완성본은 이 저장소에 없어 해당 부분은 최소 구현으로 검증했다. 전체 인수 테스트와 유료 API 실습은 실행하지 않았다.
 
 ## 처리 결과
 
-의견 6건을 모두 반영했다. 위 검토 의견은 그대로 두었다. 위 의견의 줄 번호는 고치기 전 판(`02baad2`)의 것이고, 아래 링크는 고친 판의 것이다. 고친 파일은 `ch06.md` 하나다. 교재 제공 파일과 확인 도구는 바꾸지 않았다.
+의견 2건을 모두 반영했다. 위 검토 의견은 그대로 두었다. 위 의견의 줄 번호는 고치기 전 판(`e7f63cf`)의 것이고, 아래 링크는 고친 판의 것이다. 고친 파일은 `ch06.md` 하나다.
+
+재현에는 교재의 구현을 의견에 적힌 모양으로 바꾼 저장소 셋을 썼다. `play()`가 시나리오를 하나만 받는 것, 루프가 `reading`을 미리 만들지 않는 것, `Reading`을 일반 `@dataclass`로 만든 것이다.
 
 | 의견 | 재현 | 처리 |
 |---|---|---|
-| 1. 3-6절에 그림을 뽑을 그래프가 없다 | 본문의 한 줄은 어디에도 없는 `graph`를 쓴다. `line()`이 돌려준 것에 `compile()`을 또 부르면 `AttributeError`가 나는 것도 확인했다 | 반영. [3-6절](ch06.md#L522)에 제안하신 코드를 넣고, 나오는 화살표 세 줄을 함께 적었다. 저장소에 파일이 남지 않게 대화창(`uv run python`)에서 하게 했다 |
-| 2-1. 3-3절의 두 줄을 한 그래프에 넣으면 멈춘다 | 적어 주신 `ValueError`가 났다 | 반영. [3-3절](ch06.md#L458)의 코드 앞에 두 그래프에 하나씩 넣는다는 것과 오류의 글을 적었다 |
-| 2-2. `Reading` 객체를 그대로 넣으면 `ask_reason()`이 읽지 못한다 | 적어 주신 `TypeError`가 났다 | 반영. [3-1절](ch06.md#L418)에 교재의 라우터 노드를 보이고 바꾸는 까닭을 적었다. 제안하신 한 줄은 접수로 판정한 갈래만 다루어, 에이전트로 가는 갈래까지 든 실제 코드를 실었다. `Reading`의 칸이 모두 글자라 `mode="json"` 없이도 같은 값이다 |
-| 2-3. 6-2절에서 라우터까지 전이표로만 이으면 첫 전이가 실패한다 | 교재의 구현을 그렇게 바꾸니 적어 주신 `NoWay`가 났다 | 반영. 교재의 구현은 라우터를 따로 등록하는데 본문이 그 세 줄을 `…`로 가리고 있었다. [6-2절](ch06.md#L752)에서 `…`를 지우고 그대로 보였다. `NODES`가 상태 열 개라는 것과, 이 오류가 나도 [전이표에 줄을 더하지 않는다](ch06.md#L767)는 것을 적었다 |
-| 3-1. `docs/agent-todo.md`가 커밋에서 빠진다 | 이 파일을 고친 채로 확인 도구의 `uncommitted()`를 부르니 잡혔다. `live run`과 `/break-it`이 멈추는 것은 코드와 문서로 확인했다 | 반영. [6-5절](ch06.md#L899)의 `git add`에 더했다. 4장에서 만든 파일이라 고치지 않았을 때 함께 적어도 오류가 나지 않는다. 바로 뒤에 `git status --short`로 확인하게 했다 |
-| 3-2. 9-2절에서 더한 JSON 테스트가 커밋되지 않는다 | 9-2절 뒤의 커밋이 `evals`와 `docs`만 담는 것을 확인했다 | 반영. 테스트를 더하는 지시를 [6-5절의 실행 직전](ch06.md#L877)으로 옮겼다. 본문의 코드가 `…`로 줄어 있던 것도 끝까지 적었다. [9-2절](ch06.md#L1157)은 그 테스트를 확인하는 자리로 남겼다 |
+| 1. 6-5절의 JSON 테스트가 5-2절의 `play()`로 실행되지 않는다 | 적어 주신 `TypeError`로 그래프를 돌리기 전에 멈췄다. 교재의 도우미는 시나리오를 여럿 받아 드러나지 않았다 | 반영. [6-5절](ch06.md#L889)을 제안대로 한 시나리오씩 부르게 바꿨다 |
+| 2-1. `loop.reading`이 없는 턴이 있다 | 대화 21개 가운데 판매자의 대화 하나만 적어 주신 `AttributeError`로 실패했다 | 반영. [3-1절](ch06.md#L424)의 라우터를 제안대로 바꾸고, 판매자의 말이나 첨부가 있는 턴은 5장의 `route()`가 읽기 전에 돌아온다는 까닭을 적었다 |
+| 2-2. `Reading`에 `model_dump()`가 없을 수 있다 | 대화 21개 가운데 20개가 적어 주신 `AttributeError`로 실패했다. 통과한 하나는 읽지 않는 판매자의 대화다 | 반영. 위와 [같은 곳](ch06.md#L425)에서 약속 26-3의 일곱 칸을 이름으로 옮긴다. `Reading`을 무엇으로 만들었는지는 약속에 없다는 것도 적었다 |
 
-### 함께 고친 것
-
-- [7-4절](ch06.md#L980): 두 구현을 견주다 고칠 것을 적으면 3-1과 같은 까닭으로 남는다. 이 커밋에도 `docs/agent-todo.md`를 더했다.
-- [문제 해결 표](ch06.md#L1338): 라우터의 `NoWay`, `Reading`의 `TypeError`, 커밋하지 않은 파일의 세 줄을 더했다.
+[문제 해결 표](ch06.md#L1346)에 두 `AttributeError`의 증상을 한 줄로 더하고, 바로 앞줄의 `model_dump()`로 바꾸라는 안내도 일곱 칸을 옮기는 것으로 고쳤다.
 
 ### 확인한 범위
 
-- macOS, Python 3.12, langchain 1.7.1, langgraph 1.3.5에서 확인했다. Windows에서는 실행하지 않았다.
-- **고친 본문의 코드를 그대로 뽑아** 실행했다. 3-6절은 대화창에 넣어 화살표 세 개를 보았다. 3-1절의 라우터, 6-2절의 `build()`, 6-5절의 테스트는 교재의 5장 완성본 위에 만든 구현에 바꿔 넣었고, 6장의 인수 테스트 48개와 내 테스트 8개가 모두 통과했다.
-- 검토에서 재현하지 못했다고 적으신 72개 작업의 비교와 전체 확인은 6장을 처음 커밋하기 전에 교재의 구현으로 돌린 것이다. `check agent06`이 통과했고 인수 테스트 1,759개와 저장소의 테스트 364개였다. 이번에는 확인 도구와 구현을 바꾸지 않아 전체 확인을 다시 돌리지 않았다.
-- **유료 API는 부르지 않았다.** 8-2절과 10-2절의 비용은 여전히 어림이다.
+- macOS, Python 3.12, langgraph 1.3.5에서 확인했다. Windows에서는 실행하지 않았다.
+- **고친 본문의 라우터와 테스트를 그대로 뽑아** 세 구현(교재의 구현, `reading`을 미리 만들지 않는 구현, 데이터 클래스 구현)에 넣었다. `play()`는 셋 모두 시나리오를 하나만 받게 했다. 셋 모두에서 6장의 인수 테스트 48개와 내 테스트 8개가 통과했다.
+- 확인 도구와 교재 제공 파일은 바꾸지 않아 `check agent06` 전체 확인은 다시 돌리지 않았다.
+- 유료 API는 부르지 않았다.
