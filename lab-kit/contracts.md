@@ -2733,7 +2733,7 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 | `agent07/cases.py` | `again-v1.jsonl`의 사례를 읽기 좋게 펼친다. 까닭은 알려 주지 않는다 |
 | `agent07/talk.py` | 한 마디에 프로세스 하나. 정해 둔 순간에 끌 수 있다 |
 
-교재의 파일과 인수 테스트는 이 약속에 있는 이름만 불러온다. `cuts.at`은 `shop.connect_rw`, `SqliteSaver.put`, `Conversation.add_turn`, `Courier.book`, `Registry.run`(22-2)을 잠깐 감싼다. 그래서 상태는 `SqliteSaver`로 저장하고, 접수는 등록부를 지나 `shop.connect_rw`의 연결로 쓴다. 접수하는 함수의 이름과 SQL의 표기는 가리지 않는다. 이어 가는 대화의 시스템 프롬프트는 `agent.gates.system()`(25-2)에서 얻는다. 평가 대상에 다른 메서드가 있다고 여기지 않는다.
+교재의 파일과 인수 테스트는 이 약속에 있는 이름만 불러온다. `cuts.at`은 `shop.connect_rw`, `SqliteSaver.put`, `Conversation.add_turn`, `Courier.book`, `Registry.run`(22-2)을 잠깐 감싼다. 그래서 상태는 `SqliteSaver`로 저장하고, 접수는 등록부를 지나 `shop.connect_rw`의 연결로 쓴다. 접수하는 함수의 이름, SQL의 표기, 연결로 실행했는지 커서로 실행했는지, 커밋을 `with`로 했는지 직접 했는지는 가리지 않는다. 이어 가는 대화의 시스템 프롬프트는 `agent.gates.system()`(25-2)에서 얻는다. 평가 대상에 다른 메서드가 있다고 여기지 않는다.
 
 ### 28-2. 멈추고 잇기
 

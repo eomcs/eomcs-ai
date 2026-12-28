@@ -52,7 +52,9 @@ def test_waiting_is_not_working(talk):
     def slow(pending):
         time.sleep(0.6)
         return True
-    assert talk.ask(ASK_CANCEL, CANCEL, approve=slow).elapsed < 0.6
+    started = time.perf_counter()
+    done = talk.ask(ASK_CANCEL, CANCEL, approve=slow)
+    assert done.elapsed <= time.perf_counter() - started - 0.6      # 느린 컴퓨터에서도 기다린 만큼은 빠져 있다
     assert len(talk.rows("refunds")) == 1
 
 

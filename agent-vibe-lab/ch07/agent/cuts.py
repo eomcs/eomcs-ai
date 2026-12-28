@@ -23,6 +23,7 @@ from conversation import Conversation
 
 BEFORE, DURING, AFTER, SAVED, TALKING, COURIER = MOMENTS = ("쓰기 전", "커밋 전", "커밋 뒤", "상태 저장 뒤", "답하는 중", "택배사 뒤")
 FILING = re.compile(r"""\bINSERT\s+(OR\s+\w+\s+)?INTO\s+["'`\[]?refunds\b""", re.I)
+COMMIT = re.compile(r"\s*(COMMIT|END)\b", re.I)
 
 
 class Cut(BaseException):
@@ -30,7 +31,7 @@ class Cut(BaseException):
 
 
 class Watched:
-    """쓰는 연결을 감싼다. 환불 접수를 적으려 한 것과 커밋한 것을 센다. SQL을 어떻게 적었는지, with로 커밋했는지 commit()을 불렀는지는 가리지 않는다."""
+    """쓰는 연결을 감싼다. 환불 접수를 적으려 한 것과 커밋한 것을 센다. SQL의 표기, 연결로 실행했는지 커서로 실행했는지, 커밋을 어떻게 했는지는 가리지 않는다."""
 
     def __init__(self, con, hit: Callable[[str], None], note: Callable[[str], None]) -> None:
         self._con, self._hit, self._note, self._before = con, hit, note, None
@@ -38,17 +39,42 @@ class Watched:
     def __getattr__(self, name: str):
         return getattr(self._con, name)
 
+    def __setattr__(self, name: str, value) -> None:
+        if name.startswith("_"):
+            super().__setattr__(name, value)
+        else:
+            setattr(self._con, name, value)     # row_factory 같은 것은 진짜 연결에 단다
+
     def _rows(self) -> int:
+        plain = self._con.cursor()
+        plain.row_factory = None                # 줄의 모양을 어떻게 정했든 첫 칸을 읽는다
         try:
-            return self._con.execute("SELECT count(*) FROM refunds").fetchone()[0]
+            return plain.execute("SELECT count(*) FROM refunds").fetchone()[0]
         except sqlite3.OperationalError:        # 첫 접수라 표가 아직 없다
             return 0
 
-    def execute(self, sql: str, *rest):
+    def _run(self, execute: Callable, sql: str, *rest):
         if FILING.search(sql):
             self._before = self._rows()
             self._note("시도")
-        return self._con.execute(sql, *rest)
+        return self._save(lambda: execute(sql, *rest)) if COMMIT.match(sql) else execute(sql, *rest)
+
+    def execute(self, *given):
+        return self._run(self._con.execute, *given)
+
+    def executemany(self, *given):
+        return self._run(self._con.executemany, *given)
+
+    def cursor(self):
+        run = self._run
+
+        class Cursor(sqlite3.Cursor):
+            def execute(self, *given):
+                return run(super().execute, *given)
+
+            def executemany(self, *given):
+                return run(super().executemany, *given)
+        return self._con.cursor(Cursor)
 
     def commit(self) -> None:
         self._save(self._con.commit)
