@@ -278,3 +278,18 @@ sha256 = "2f5a139ae6fe8b9dfb70effdb08c158d956c3d2588f8a94b1d4cedce53cb0d87"
 since = "agent05"
 file = "data/agent/walks-v1.jsonl"
 sha256 = "66a3f2598cd9ca28d287020adb960a32bc9e9f2311779b2b74f45a3ca7799754"
+
+[[fingerprint]]
+since = "agent07"
+file = "data/agent/fake-plays-v6.jsonl"
+sha256 = "43f691f889bc54835611df9c8613f83f2a8a19c2b068946b0cd281f843ace21c"
+
+[[fingerprint]]
+since = "agent07"
+file = "data/agent/again-v1.jsonl"
+sha256 = "a0beea1d43b935e35d75cf0b1202762a340dff3e270b7c11a204796cddfcc5af"
+
+[[fingerprint]]
+since = "agent07"
+file = "evals/tasks-v2.jsonl"
+sha256 = "f3da6e21ce692137716b000855303679021b095148de4f51dd5f05586ab27490"
