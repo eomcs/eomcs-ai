@@ -13,6 +13,7 @@ from pathlib import Path
 
 import fakes
 from agent import scenario
+from agent04.shared import system_of
 from conversation import Conversation
 from targets import Request, make_target
 
@@ -33,7 +34,7 @@ def main() -> None:
             scenario.fresh_db(db)
             target.client = fakes.FakeAPI(*steps, gap=0.03).client()
             start = time.perf_counter()
-            answer = target.answer(Request(said, [], [], "C-1001", date(2026, 12, 9), "Asia/Seoul", db, conversation=Conversation(target.system()),
+            answer = target.answer(Request(said, [], [], "C-1001", date(2026, 12, 9), "Asia/Seoul", db, conversation=Conversation(system_of(target.name)),
                                            approve=lambda pending: asked.append(time.perf_counter() - start) or True))
             stop = answer.path[-1]
             seen, drafted = stop["first_text"], stop.get("drafted", stop["first_text"])

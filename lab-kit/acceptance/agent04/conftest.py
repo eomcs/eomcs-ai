@@ -72,10 +72,12 @@ class Talk:
     """agent-v3과 여러 턴을 이야기한다. 모델은 정해 둔 대로 답하는 가짜다."""
 
     def __init__(self, target, shop, courier=None) -> None:
+        import config
+        from agent import gates
         from agent.courier import Courier
         from conversation import Conversation
         self.shop, self.courier, self.target = shop, courier or Courier(), target
-        self.conversation, self.api = Conversation(self.target.system()), None
+        self.conversation, self.api = Conversation(gates.system(config.RAG_FIND)), None
 
     def say(self, text, *steps, who="C-1001", approve=True):
         """steps는 모델이 차례로 할 일: 글, (도구, 입력), (도구, 입력, 먼저 한 말), 또는 fakes의 응답 그대로."""

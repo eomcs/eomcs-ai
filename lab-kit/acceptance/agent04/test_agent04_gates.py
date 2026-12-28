@@ -118,19 +118,22 @@ def test_every_write_has_gates_and_reads_are_the_same(shop):
     for role in ("고객", "판매자"):
         new, old = gates.tools_for(role), kit.tools_for(role)
         assert new.definitions() == old.definitions()
-        assert {n: t.risk for n, t in new.tools.items()} == {n: t.risk for n, t in old.tools.items()}
+        names = [d["name"] for d in new.definitions()]
+        assert [new.risk(n) for n in names] == [old.risk(n) for n in names]
 
 
 def test_a_write_without_gates_is_refused(monkeypatch):
-    from dataclasses import replace
+    from functools import partial
 
     from agent import gates, kit
-    from agent.registry import WRITE, Registry
+    from agent.registry import RISKS, Registry, Tool
     real = kit.tools_for
 
     def more(*args, **kwargs):
-        made = list(real(*args, **kwargs).tools.values())
-        return Registry([*made, replace(made[-1], name="give_points", risk=WRITE)])
+        """원래의 도구에, 약속 22-2에 있는 것만으로 쓰기 도구 하나를 더한다."""
+        old = real(*args, **kwargs)
+        made = [Tool(d["name"], d["description"], d["input_schema"], old.risk(d["name"]), "확인하고 있습니다", partial(old.run, d["name"])) for d in old.definitions()]
+        return Registry([*made, Tool("give_points", "포인트를 준다.", {"type": "object", "properties": {}}, RISKS[1], "확인하고 있습니다", partial(old.run, "give_points"))])
     monkeypatch.setattr(kit, "tools_for", more)
     with pytest.raises(ValueError, match="give_points"):
         gates.tools_for("고객")

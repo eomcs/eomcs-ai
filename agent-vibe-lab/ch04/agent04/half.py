@@ -15,6 +15,7 @@ from pathlib import Path
 import fakes
 from agent import scenario, state
 from agent.courier import Courier
+from agent04.shared import line, system_of
 from conversation import Conversation
 from targets import Request, make_target
 
@@ -64,7 +65,7 @@ def play(target, case, db: Path) -> tuple[list[str], list[dict], Courier]:
     """(턴마다 고객이 본 글, 우리 데이터의 변경, 택배사)."""
     _, booking, approver, turns = case
     scenario.fresh_db(db)
-    before, courier, talk, shown = state.snapshot(db), Courier(booking=booking), Conversation(target.system()), []
+    before, courier, talk, shown = state.snapshot(db), Courier(booking=booking), Conversation(system_of(target.name)), []
     for said, steps in turns:
         target.client = fakes.FakeAPI(*map(reply, steps)).client()
         answer = target.answer(Request(said, [], [], "C-1001", date(2026, 12, 9), "Asia/Seoul", db, conversation=talk, approve=approver(db), courier=courier))
@@ -78,7 +79,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
         for case in CASES:
             shown, changes, courier = play(target, case, Path(folder) / "shop.db")
-            ours = " / ".join(state.show(c) for c in changes) or "바뀐 것 없음"
+            ours = " / ".join(line(c) for c in changes) or "바뀐 것 없음"
             print(f"\n{case[0]}")
             for text in shown:
                 print("  고객이 본 글: " + text.replace("\n", "\n               "))

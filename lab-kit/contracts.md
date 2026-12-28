@@ -2508,8 +2508,9 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 | `agent/plays.py`(고침), `data/agent/fake-plays-v3.jsonl` | `agent-v3`의 정해 둔 행동. t17만 2판과 다르다 |
 | `data/agent/claims-v1.jsonl`, `agent04/said.py` | 사람이 표시한 문장으로 `claimed()`가 놓치는 말과 잘못 잡는 말을 센다 |
 | `agent04/hand.py`, `half.py`, `naive.py`, `when.py`, `attack.py` | `agent-v3`의 도구를 손으로 부르기, 일부만 성공한 순간 여섯, 조회하지 않는 도구를 두 번 부르기, 고객이 첫 글을 보는 때, 메모에 숨은 지시 |
+| `agent04/shared.py` | 위의 도구들이 함께 쓰는 것. 바뀐 줄을 글로 바꾸기, 도우미의 시스템 프롬프트 찾기 |
 
-`data/agent/`의 새 파일 둘은 지문으로 고정했다. 교재의 파일은 이 약속에 있는 이름만 불러온다. `agent04/attack.py`와 인수 테스트는 `tools.get_order`를 잠시 바꿔 끼운다. 도구를 실행하는 코드는 부를 때마다 `tools` 모듈에서 그 이름을 찾는다.
+`data/agent/`의 새 파일 둘은 지문으로 고정했다. 교재의 파일과 인수 테스트는 이 약속에 있는 이름만 불러온다. 이어 가는 대화의 시스템 프롬프트는 `agent.kit.system()`(24-5)과 `agent.gates.system()`(25-2)에서 얻는다. `agent04/attack.py`와 인수 테스트는 `tools.get_order`를 잠시 바꿔 끼운다. 도구를 실행하는 코드는 부를 때마다 `tools` 모듈에서 그 이름을 찾는다.
 
 ### 25-2. `agent/gates.py`: 네 개의 문
 

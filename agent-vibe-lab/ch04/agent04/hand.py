@@ -13,6 +13,7 @@ from pathlib import Path
 from agent import scenario, state
 from agent.courier import Courier
 from agent.gates import tools_for
+from agent04.shared import line
 from tools import Session
 
 
@@ -43,7 +44,7 @@ def main() -> None:
             run = desk.run(name, given, f"toolu_{n}", session, approve)
             print(f"  {'오류 ' + run.record['error'] if run.record['error'] else '결과'}: {run.block['content']}")
         changes = state.diff(before, state.snapshot(db))
-        print("바뀐 것: " + (" / ".join(state.show(c) for c in changes) or "없음"))
+        print("바뀐 것: " + (" / ".join(line(c) for c in changes) or "없음"))
         if courier.sent:
             print(f"택배사: 보낸 예약 {len(courier.sent)}건 · 실제로 남은 예약 {len(courier.bookings)}건")
 
