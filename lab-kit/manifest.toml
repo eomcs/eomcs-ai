@@ -308,3 +308,8 @@ sha256 = "7647d5fc96cad26c08a38098f4af40a00afebd1bf6eae68518cb73e48352b1ea"
 since = "agent08"
 file = "data/agent/long-talk.jsonl"
 sha256 = "eff38f49fa54c299203dff37e55db3c754285f0f9344eabc1a31860a8144bcee"
+
+[[fingerprint]]
+since = "agent11"
+file = "data/agent/inbox-v1.jsonl"
+sha256 = "daac0907dbed325d2ef6b024396f8cd76c3141bc925f8f85537cb04815afc7b0"
