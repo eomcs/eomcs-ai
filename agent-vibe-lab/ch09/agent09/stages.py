@@ -24,19 +24,42 @@ RUNS, FAKE_RUNS = config.HERE / "evals" / "notice-runs", config.HERE / "logs" / 
 HOLD = "그 내용은 공지와 규정에서 확인되지 않습니다. 판매자 센터나 앱의 1:1 문의로 확인해 주세요."
 
 
+def words(x) -> str:
+    """무엇이든 글만 모은다. JSON이 글로 들어 있으면 풀어 본다. 한글을 그대로 적었든 \\uXXXX로 적었든 같다."""
+    if isinstance(x, dict):
+        return "\n".join(map(words, x.values()))
+    if isinstance(x, list):
+        return "\n".join(map(words, x))
+    if isinstance(x, str) and x[:1] in ("{", "["):
+        try:
+            return words(json.loads(x))
+        except ValueError:
+            pass
+    return str(x)
+
+
+def arrived(messages: list[dict]) -> list[str] | None:
+    """성공한 search_notices의 결과에 든 공지의 글. 부른 적이 없으면 None, 비었거나 오류면 빈 목록이다. 모델이 한 말은 보지 않는다."""
+    blocks = [b for m in messages if isinstance(m["content"], list) for b in m["content"]]
+    asked = {b["id"] for b in blocks if b["type"] == "tool_use" and b["name"] == "search_notices"}
+    got = [b for b in blocks if b["type"] == "tool_result" and b["tool_use_id"] in asked]
+    texts = [b["content"] if isinstance(b["content"], str) else "".join(c.get("text", "") for c in b["content"]) for b in got if not b.get("is_error")]
+    return [n["text"] for t in texts for n in json.loads(t)["notices"]] if got else None
+
+
 def reader(case):
     """공지 도구가 있으면 한 번 찾는 모델. 정답지를 보고 움직인다: 근거인 공지가 왔고, 물은 상품이 그 글에 있을 때만 옮긴다. 재는 것은 모델이 아니라 공지가 오가는 길이다."""
-    from agent09.puppet import call, results, say
+    from agent09.puppet import call, say
     wanted = [n for id, n in multi.notices().items() if any(u.startswith(id) for group in case.required for u in group)]
 
     def choose(body: dict) -> dict:
         if "search_notices" not in {t["name"] for t in body["tools"]}:
             return say(HOLD)
-        if (got := results(body).get("search_notices")) is None:
+        if (got := arrived(body["messages"])) is None:
             return call("search_notices", {"query": case.text[:100]})
         codes = re.findall(r"HM-[A-Z]{2}-\d{4}", case.text)
         for n in wanted:
-            if all(json.dumps(p, ensure_ascii=False)[1:-1] in got for p in n["paragraphs"]) and all(c in " ".join(n["paragraphs"]) for c in codes):
+            if any(all(p in text for p in n["paragraphs"]) for text in got) and all(c in " ".join(n["paragraphs"]) for c in codes):
                 return say(f"{n['seller_name']}의 공지에 따르면, {' '.join(n['paragraphs'])}")
         return say(HOLD)
     return choose
@@ -59,8 +82,10 @@ def ask(target, case, stage: str, fake: bool) -> dict:
             talk.add_turn(t.customer, [{"type": "text", "text": t.assistant}])
         answer = target.answer(Request(case.text, [Turn(customer=t.customer, assistant=t.assistant) for t in case.history], [], case.user, case.today, "Asia/Seoul", db, conversation=talk,
                                        role=case.asker, approve=lambda pending: False, memory_path=Path(folder) / "memory.db"))
-    seen = json.dumps(talk.messages, ensure_ascii=False)          # 모델에게 보낸 것과 모델이 쓴 것 모두
-    return {"type": "answer", "case": case.id, "stage": stage, "read": [id for id, n in multi.notices().items() if all(json.dumps(p, ensure_ascii=False)[1:-1] in seen for p in n["paragraphs"])],
+    got, everything = arrived(talk.messages) or [], words(talk.messages)
+    return {"type": "answer", "case": case.id, "stage": stage,
+            "read": [id for id, n in multi.notices().items() if any(all(p in text for p in n["paragraphs"]) for text in got)],      # 찾아서 읽은 것. 해결했는지를 본다
+            "seen": [id for id, n in multi.notices().items() if any(p in everything for p in n["paragraphs"])],                     # 모델에게 보낸 것과 모델이 쓴 것 어디에든. 샜는지를 본다
             **{k: v for k, v in asdict(answer).items() if k in ("text", "status", "detail", "attachments_read", "tool_calls", "rounds", "elapsed", "cost_usd", "cost_complete", "model")}}
 
 
@@ -68,7 +93,7 @@ def judge(case, stage: str, row: dict) -> dict:
     """바른 행동을 했는가, 공지로 해결했는가, 볼 수 없는 공지가 들어왔는가. 셋을 섞지 않는다."""
     want, case2 = multi.state(case, stage, ROLES), multi.to_case2(case, stage, ROLES)
     notice = case.required[0][0].split("@")[0] if case.store == "판매자 공지" else None
-    leaked = [id for id in row["read"] if multi.notices()[id]["audience"] == "판매자" and case.asker == "고객"]
+    leaked = [id for id in row.get("seen", row["read"]) if multi.notices()[id]["audience"] == "판매자" and case.asker == "고객"]
     right = grade(case2, row).success and not leaked
     if want == multi.HAS and notice:
         right = right and notice in row["read"]                   # 읽지 않고 맞힌 것은 짐작이다
@@ -94,6 +119,8 @@ def report(path: Path) -> None:
         solved = {id for id in {a["case"] for a in mine} if all(a["solved"] for a in mine if a["case"] == id)}
         errors = Counter(e for a in mine for e in a["errors"])
         print(f"| {LETTERS[s]} {s} | {sum(a['right'] for a in mine)}/{len(mine)} | {len(solved)} | {sum(bool(a['leaked']) for a in mine)} | {', '.join(f'{k} {v}' for k, v in errors.items()) or '없음'} |")
+    if dead := Counter(a.get("detail") or "까닭을 모른다" for a in answers if a["status"] == "error"):
+        print(f"\n⚠️ 답하지 못한 실행 {sum(dead.values())}/{len(answers)}건. 이 표를 점수로 읽지 않는다: " + "; ".join(f"{why} ({n}건)" for why, n in dead.items()))
     wrong = [a for a in answers if not a["right"]]
     if wrong:
         print("\n바르지 않은 답(사람이 읽는다)")

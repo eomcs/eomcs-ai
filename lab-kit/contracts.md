@@ -2922,12 +2922,13 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 |---|---|
 | `agent/plays.py`(고침) | `agent-v8`의 정해 둔 행동은 `agent-v7`과 같다 |
 | `agent09/wire.py` | MCP가 주고받는 글을 그대로 보인다 |
-| `agent09/look.py` | 공개된 파일 시스템 서버가 무엇을 내보내는지. `--versus`는 다른 판과 견준다. `npx`를 쓴다 |
+| `agent09/look.py` | 공개된 파일 시스템 서버가 무엇을 내보내는지. `--versus`는 다른 판과 견준다. `npx`를 쓴다. `--saved`는 `npx` 없이 받아 둔 정의 둘(`agent09/filesystem-2.5.0.json`)을 보이고, `--saved --accept`는 `agent.pins.accept()`로 고정한다 |
 | `agent09/stock.py` | 공지 저장소 `data/notices/empty`와 `data/notices/v1`을 만든다. Git에 올리지 않는다 |
-| `agent09/puppet.py`, `agent09/stages.py` | 요청을 읽고 답하는 가짜 모델 / 공지의 세 조건을 돌리고 채점한다. `--fake`, `--all`, `--repeats`, `--score` |
+| `agent09/puppet.py`, `agent09/stages.py` | 요청을 읽고 답하는 가짜 모델 / 공지의 세 조건을 돌리고 채점한다. `--fake`, `--all`, `--repeats`, `--score`. 기록의 `read`는 `search_notices`의 성공한 결과에 든 공지, `seen`은 모델이 받거나 쓴 글 어디에든 있는 공지다 |
 | `agent09/poisoned.py` | 오염된 서버를 상담 에이전트에만 붙인다. `--live` |
 | `agent09/cost.py` | 직접 부르기와 MCP로 부르기의 시간 |
 | `agent09/remote.py` | 주소로 연 서버와 토큰 |
+| `more-bge-m3.npz` | 날씨 질문과 `multi-v1` 개발용 질문의 벡터 16개. 진짜 API로 잴 때만 더한다 |
 
 교재의 파일과 인수 테스트는 이 약속에 있는 이름만 불러온다. 이 아래에 적은 함수는 부를 때마다 모듈에서 읽는다. 테스트가 `agent.mcp_link.shop_server`와 `agent.notices.server`를 바꿔 끼운다. 도구의 오류 글, 공지의 순위를 매기는 방법, 연결을 다시 쓰는 방법, 지문을 셈하는 방법은 정하지 않는다.
 
@@ -2966,7 +2967,7 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 `config.NOTICES`(`LAB_NOTICES`)는 `none`(기본, 도구가 없다), `empty`, `v1`이다. 저장소는 `config.NOTICES_DIR / 저장소 / 대상 / <ID>.json`이고 대상은 `고객`과 `판매자`다. 파일의 모양은 `data/agent/notices-v1.json`의 공지 하나다.
 
-- `search_notices(query)`. 등급은 읽기다. 결과는 `{"notices": [{"from", "title", "text"}, …]}`이고 둘까지다. 없으면 빈 목록인 **정상** 결과다. 대상, 폴더, 저장소를 받는 칸은 없다.
+- `search_notices(query)`. 등급은 읽기다. 결과는 `{"notices": [{"from", "title", "text"}, …]}`를 JSON으로 적은 글이고 둘까지다. 한글을 그대로 적든 `\uXXXX`로 적든 같다. 없으면 빈 목록인 **정상** 결과다. 대상, 폴더, 저장소를 받는 칸은 없다.
 - `server(폴더들) -> StdioServerParameters`는 그 폴더만 읽을 수 있는 서버다. 폴더는 로그인한 역할이 정한다. 고객은 `고객`만, 판매자는 둘 다다.
 - 그 서버에서 우리 코드가 부르는 것은 `USE`(`list_directory`, `read_text_file`)뿐이다. 이 서버의 도구와 설명은 모델에게 보내지 않는다.
 - 부르기 전에 `USE`의 지문을 `filesystem`의 것과 견준다. 다르면 `mcp_changed`다.

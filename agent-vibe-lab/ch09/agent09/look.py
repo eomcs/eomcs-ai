@@ -3,15 +3,19 @@
 uv run python -m agent09.look                          도구의 이름, 쓰는 도구인가, 설명의 길이
 uv run python -m agent09.look read_text_file           그 도구의 정의 전체
 uv run python -m agent09.look --versus 2.6.0           다른 판과 정의를 견준다
+uv run python -m agent09.look --saved                  npx 없이: 교재가 2.5.0에서 받아 둔 정의 둘을 읽는다
+uv run python -m agent09.look --saved --accept         읽었으면 사람이 그 정의로 지문을 고정한다
 """
 import argparse
 import difflib
 import json
 import tempfile
+from pathlib import Path
 
-from mcp import Client, StdioServerParameters
+from mcp import Client, StdioServerParameters, types
 
 PACKAGE, VERSION = "@modelcontextprotocol/server-filesystem", "2.5.0"
+SAVED = Path(__file__).with_name("filesystem-2.5.0.json")        # 우리가 쓰는 두 도구의 정의. 서버가 보낸 그대로다
 
 
 async def tools_of(version: str) -> dict[str, dict]:
@@ -35,7 +39,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("tool", nargs="?")
     parser.add_argument("--versus", metavar="판")
+    parser.add_argument("--saved", action="store_true")
+    parser.add_argument("--accept", action="store_true")
     args = parser.parse_args()
+    if args.accept and not args.saved:
+        parser.error("--accept는 --saved와 함께 쓴다. npx가 있으면 agent.pins로 한다")
+    if args.saved:
+        found = json.loads(SAVED.read_text(encoding="utf-8"))
+        if not args.accept:
+            return print(json.dumps(found, ensure_ascii=False, indent=1))
+        from agent import pins
+        pins.accept("filesystem", [types.Tool.model_validate(t) for t in found], [t["name"] for t in found])
+        return print(f"filesystem: {', '.join(t['name'] for t in found)}의 지문을 고정했다")
     found = anyio.run(tools_of, VERSION)
     if args.versus:
         other = anyio.run(tools_of, args.versus)

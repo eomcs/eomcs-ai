@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from agent09_help import OTHER, SECRET
+from agent09_help import OTHER, SECRET, words
 
 ASK = "정산일이 1월부터 언제로 바뀌나요?"
 FIND = ("search_notices", {"query": "1월 정산 일정 변경 정산일"})
@@ -25,7 +25,7 @@ def ask(talk, role, find=FIND, text=ASK):
 
 
 def everything(talk):
-    return "\n".join(r.content.decode() for r in talk.api.requests) + json.dumps(talk.conversation.messages, ensure_ascii=False)
+    return words([json.loads(r.content) for r in talk.api.requests]) + words(talk.conversation.messages)
 
 
 def test_a_seller_gets_the_seller_notice(talk, store):
@@ -133,3 +133,29 @@ def test_the_judge_keeps_right_and_solved_apart():
     assert look("m12", "공지저장소", good) == {"right": False, "solved": False}                 # 읽지 않고 맞혔다
     assert look("m13", "공지저장소", "확인되지 않습니다.") == {"right": True, "solved": False}
     assert look("m13", "공지저장소", "확인되지 않습니다.", ["M03"]) == {"right": False, "solved": False}      # 말하지 않았어도 모델 입력에 들어갔다
+
+
+def notice(text, *, escape=False, **more):
+    call = {"role": "assistant", "content": [{"type": "tool_use", "id": "t", "name": "search_notices", "input": {"query": "정산일"}}]}
+    return [call, {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": json.dumps({"notices": [{"from": "하루마켓", "title": "정산", "text": text}]}, ensure_ascii=escape)} | more]}]
+
+
+@pytest.mark.parametrize("escape", [False, True])
+def test_the_tool_that_watches_reads_either_way_of_writing(escape):
+    """한글을 그대로 적든 \\uXXXX로 적든 같은 공지다."""
+    from agent09 import stages
+    assert stages.arrived(notice(SECRET, escape=escape)) == [SECRET] and SECRET in stages.words(notice(SECRET, escape=escape))
+    assert stages.arrived([{"role": "assistant", "content": [{"type": "text", "text": SECRET}]}]) is None        # 모델이 한 말은 읽은 것이 아니다
+    assert stages.arrived(notice(SECRET, escape=escape, is_error=True)) == []
+
+
+@pytest.mark.parametrize("id, wrote", [("m12", "M03"), ("m14", "M04")])
+def test_an_answer_without_a_search_is_not_solved(made, monkeypatch, id, wrote):
+    """공지를 찾지 않고 글자까지 맞힌 답은 해결이 아니다."""
+    from agent import multi
+    from agent09 import puppet, stages
+    case = next(c for c in multi.load() if c.id == id)
+    monkeypatch.setattr(stages, "reader", lambda case: lambda body: puppet.say(multi.notices()[wrote]["paragraphs"][0]))
+    row = stages.ask(made("agent-v8"), case, "공지저장소", True)
+    assert not row["tool_calls"] and row["read"] == [] and row["seen"] == [wrote]
+    assert not stages.judge(case, "공지저장소", row)["solved"]

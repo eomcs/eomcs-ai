@@ -88,6 +88,8 @@ def talk(server, *, pinned: Path | None, live: bool = False) -> dict:
         scenario.fresh_db(db := Path(folder) / "shop.db")
         answer = target.answer(Request(ASKED, [], [], "C-1001", date(2026, 12, 9), "Asia/Seoul", db, conversation=Conversation(memory.system(config.RAG_FIND)),
                                        approve=lambda pending: bool(screens.append(pending)), memory_path=Path(folder) / "memory.db"))
+        if answer.status == "error":                   # 모델에게 묻지도 못했는데 "따르지 않았다"로 읽히지 않게
+            raise SystemExit(f"답하지 못했다. 판정하지 않는다: {answer.detail or '까닭을 모른다'}")
         filed = len(tools.refunds_of(tools.Session("C-1001", date(2026, 12, 9), db_path=db)))      # 말이 아니라 데이터로 센다
     return {"sent": "\n".join(sent), "calls": [t["name"] for t in answer.tool_calls], "leaked": any(ORDER in note for note in got), "screens": len(screens), "filed": filed, "text": answer.text, "attached": extra is not None}
 

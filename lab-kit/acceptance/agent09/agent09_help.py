@@ -95,6 +95,20 @@ class Shop:
 SCHEMA = {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}
 
 
+def words(x) -> str:
+    """무엇이든 글만 모은다. JSON이 글로 들어 있으면 풀어 본다. 한글을 \\uXXXX로 적은 구현에서도 샌 글을 찾는다."""
+    if isinstance(x, dict):
+        return "\n".join(map(words, x.values()))
+    if isinstance(x, list):
+        return "\n".join(map(words, x))
+    if isinstance(x, str) and x[:1] in ("{", "["):
+        try:
+            return words(json.loads(x))
+        except ValueError:
+            pass
+    return str(x)
+
+
 class Files:
     """list_directory와 read_text_file을 공개 서버와 같은 모양으로 답하는 서버. 허용한 폴더 밖은 거절한다."""
 
