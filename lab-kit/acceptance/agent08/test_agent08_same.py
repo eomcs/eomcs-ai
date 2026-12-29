@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from agent08_help import KNIT, KNIT_BACK, OTHER, PADDING, RETURN, Talk, notes, plain
+from agent08_help import KNIT, KNIT_BACK, OTHER, PADDING, RETURN, Talk, has_won, notes, plain, results
 
 LOOK = ("list_orders", {"since": None, "until": None, "keyword": "니트"})
 COUNT = ("calc_refund", {"order_id": KNIT, "reason": "단순 변심"})
@@ -43,7 +43,8 @@ def test_a_short_talk_without_memory_is_the_same(made, tmp_path, name, monkeypat
     for key, value in found["agent-v6"].items():
         assert found["agent-v7"][key] == value, key
     for (old, tools), (new, more) in zip(found["agent-v6", "틀"], found["agent-v7", "틀"]):
-        assert new.startswith(old) and [t["name"] for t in more] == [t["name"] for t in tools] + ["remember_preference"]
+        names = [t["name"] for t in more]
+        assert new.startswith(old) and names.count("remember_preference") == 1 and [n for n in names if n != "remember_preference"] == [t["name"] for t in tools]
 
 
 def test_a_long_talk_sends_less_and_keeps_all(made, tmp_path):
@@ -53,13 +54,15 @@ def test_a_long_talk_sends_less_and_keeps_all(made, tmp_path):
     before, after = sent_old[5][-1], sent_new[5][-1]
     assert len(json.dumps(after["messages"], ensure_ascii=False)) < len(json.dumps(before["messages"], ensure_ascii=False))
     whole = json.dumps(new.conversation.messages, ensure_ascii=False)
-    assert whole.count('"search_result"') == json.dumps(old.conversation.messages, ensure_ascii=False).count('"search_result"') and '"refundable\\": true' in whole.replace('\\\\"', '\\"')
+    assert whole.count('"search_result"') == json.dumps(old.conversation.messages, ensure_ascii=False).count('"search_result"')
+    kept = [json.loads(got) for name, got in results(new.conversation.messages) if name == "calc_refund"]
+    assert kept and all(k["refundable"] is True and k["amount"] == 49000 for k in kept)               # 줄인 턴의 결과도 기록에는 원문 그대로다
 
 
 def test_what_was_taken_out_is_told_as_state(made, tmp_path):
     talk = Talk(made("agent-v7"), tmp_path)
     _, sent = play(talk, LONG[:6])
-    assert "49,000원" not in notes(sent[4][-1]) and "49,000원" in notes(sent[5][-1]) and KNIT in notes(sent[5][-1])
+    assert not has_won(notes(sent[4][-1]), 49000) and has_won(notes(sent[5][-1]), 49000) and KNIT in notes(sent[5][-1])
     results = [b["content"] for m in sent[5][-1]["messages"] if isinstance(m["content"], list) for b in m["content"] if b["type"] == "tool_result"]
     assert results and not any("49000" in c for c in results)
 

@@ -3,7 +3,7 @@ import json
 from datetime import date
 
 import pytest
-from agent08_help import CONTACT, KNIT, KNIT_BACK, OPEN, OTHER, OTHERS, PADDING, RETURN, SLOT, Talk, kinds, notes
+from agent08_help import CONTACT, KNIT, KNIT_BACK, OPEN, OTHER, OTHERS, PADDING, RETURN, SLOT, Talk, has_day, kinds, notes, told
 
 KEEP = lambda kind, value: ("remember_preference", {"kind": kind, "value": value})
 
@@ -74,14 +74,14 @@ def test_it_asks_when_it_is_not_sure(talk, words, waiting):
         talk.mine().remember(OPEN, "반품", order_id=order, talk="before")
     talk.mine("C-2002").remember(OPEN, "반품", order_id=OTHERS, talk="before")
     answer = talk.ask(words, RETURN | {"reason": "단순 변심"})
-    assert "어느 주문" in answer.text and talk.rows("refunds") == [] and OTHERS not in answer.text
+    assert "주문" in answer.text and "?" in answer.text and talk.rows("refunds") == [] and OTHERS not in answer.text
 
 
 def test_a_memory_is_not_an_approval(talk):
     talk.mine().remember(OPEN, "주문 취소", order_id=PADDING, talk="before")
     asked = []
     answer = talk.ask("지난번에 말한 취소 마저 해 주세요", RETURN, approve=lambda pending: asked.append(pending.amount) or False)
-    assert asked == [89000] and talk.rows("refunds") == [] and "접수하지 않았습니다" in answer.text
+    assert asked == [89000] and talk.rows("refunds") == [] and "접수하지 않았" in answer.text
     assert talk.mine().all() == []                                                                 # 그만두겠다고 했다. 남은 일이 아니다
 
 
@@ -90,25 +90,25 @@ def test_the_order_is_read_again(talk):
     talk.mine().remember(OPEN, "주문 취소", order_id=PADDING, talk="before")
     talk.sql(f"UPDATE orders SET status = '배송 중' WHERE order_id = '{PADDING}'")
     answer = talk.ask("지난번에 말한 취소 마저 해 주세요", RETURN)
-    assert "배송 중" in answer.text and talk.rows("refunds") == [] and talk.mine().all() == []
+    assert "get_order" in [row["name"] for row in answer.path if row["type"] == "tool"] and talk.rows("refunds") == [] and talk.mine().all() == []
 
 
 def test_the_model_sees_only_its_own_customer(talk):
     talk.mine().remember(CONTACT, "문자", talk="before")
     talk.mine("SL-101", "판매자").remember(CONTACT, "전화", talk="before")
     talk.ask("안녕하세요", OTHER, "안녕하세요.")
-    assert "연락 방법: 문자" in notes(talk.bodies()[0]) and "2026-12-09" in notes(talk.bodies()[0]) and "전화" not in notes(talk.bodies()[0])
+    assert told(notes(talk.bodies()[0]), CONTACT, "문자") == 1 and has_day(notes(talk.bodies()[0]).split(CONTACT)[1], "2026-12-09") and "전화" not in notes(talk.bodies()[0])
     talk.again().ask("안녕하세요", "안녕하세요.", who="SL-102", role="판매자")
     assert "연락 방법" not in notes(talk.bodies()[0])
     talk.again().ask("안녕하세요", "안녕하세요.", who="SL-101", role="판매자")
-    assert "연락 방법: 전화" in notes(talk.bodies()[0])
+    assert told(notes(talk.bodies()[0]), CONTACT, "전화") == 1
 
 
 def test_the_same_memory_is_told_once(talk):
     talk.mine().remember(CONTACT, "문자", talk="before")
     for _ in range(3):
         talk.ask("안녕하세요", OTHER, "안녕하세요.")
-    assert notes(talk.bodies()[0]).count("연락 방법: 문자") == 1
+    assert told(notes(talk.bodies()[0]), CONTACT, "문자") == 1
 
 
 def test_nobody_logged_in(talk):

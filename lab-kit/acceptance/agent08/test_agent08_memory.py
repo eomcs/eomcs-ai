@@ -30,7 +30,9 @@ def test_a_memory_tells_when_and_where_it_came_from(shop):
     mine = memory(shop)
     mine.remember(SLOT, "오전", talk="talk-1")
     mine.remember(OPEN, "반품", order_id=KNIT, talk="talk-1")
-    slot, work = mine.all()
+    rows = mine.all()
+    assert len(rows) == 2
+    slot, work = (next(r for r in rows if r["kind"] == kind) for kind in (SLOT, OPEN))          # 꺼내는 차례는 약속에 없다
     assert (slot["said_on"], slot["until"], slot["source"], slot["talk"], slot["order_id"]) == ("2026-12-09", "2027-12-09", "고객의 말", "talk-1", "")
     assert (work["said_on"], work["until"], work["source"], work["order_id"]) == ("2026-12-09", "2027-01-08", "앱의 절차", KNIT) and slot["id"] != work["id"]
 

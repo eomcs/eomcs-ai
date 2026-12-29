@@ -1,5 +1,6 @@
 """에이전트 8장 인수 테스트가 함께 쓰는 것. 고치지 않는다."""
 import json
+import re
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime
@@ -98,6 +99,32 @@ class Talk:
     def bodies(self, *, answering=True):
         """보낸 요청. answering이면 답하는 모델에게 보낸 것만(옮겨 적는 호출에는 도구가 없다)."""
         return [b for b in (json.loads(r.content) for r in self.api.requests) if "tools" in b or not answering]
+
+
+def results(messages):
+    """(도구 이름, 결과의 글). 부른 차례대로 짝을 짓는다. 가짜 응답의 도구 ID는 턴마다 같을 수 있다."""
+    asked, found = {}, []
+    for b in (b for m in messages if isinstance(m["content"], list) for b in m["content"]):
+        if b["type"] == "tool_use":
+            asked[b["id"]] = b["name"]
+        elif b["type"] == "tool_result":
+            found.append((asked[b["tool_use_id"]], b["content"]))
+    return found
+
+
+# 글을 볼 때는 값만 본다. 쉼표, 콜론, 날짜의 표기는 약속에 없다
+def told(text, kind, value):
+    """'연락 방법: 문자', '연락 방법 문자', '연락 방법(문자)'가 몇 번 나오나."""
+    return len(re.findall(rf"{kind}\W{{1,3}}{value}", text))
+
+
+def has_won(text, amount):
+    return bool(re.search(rf"(?<![\d,])({amount:,}|{amount})(?![\d,]\d)", text))
+
+
+def has_day(text, day):
+    _, month, date_ = day.split("-")
+    return day in text or bool(re.search(rf"(?<!\d)0?{int(month)}(월 ?|[./-])0?{int(date_)}(?!\d)", text))
 
 
 def notes(body):

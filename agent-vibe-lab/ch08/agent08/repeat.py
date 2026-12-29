@@ -4,7 +4,9 @@ uv run python -m agent08.repeat
 
 데이터베이스와 대화는 두 쪽 모두 회차마다 새것이다. 고객은 시간대를 물어볼 때만 말한다. 모델은 가짜다.
 """
+import sqlite3
 import tempfile
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 
@@ -16,7 +18,7 @@ STEPS = {FIRST: [READING], SECOND: [READING | {"slot": "오전", "rest": "앞으
 
 
 def once(target, here: Path) -> int:
-    """고객이 말한 횟수. 도우미가 묻지 않으면 한 번이다."""
+    """수거가 잡힐 때까지 고객이 말한 횟수. 도우미가 시간대를 묻지 않으면 한 번이다."""
     import fakes
     from agent import memory, plays, scenario
     from agent.courier import Courier
@@ -26,9 +28,10 @@ def once(target, here: Path) -> int:
     conversation, courier = Conversation(memory.system(config.RAG_FIND)), Courier()
     for n, text in enumerate((FIRST, SECOND), 1):
         target.client = fakes.FakeAPI(*map(plays._reply, STEPS[text])).client()
-        answer = target.answer(Request(text, [], [], "C-1001", date(2026, 12, 9), "Asia/Seoul", here / "shop.db", conversation=conversation, approve=lambda pending: True, courier=courier, memory_path=here / "memory.db"))
-        if "언제가 좋으세요" not in answer.text:
-            break
+        target.answer(Request(text, [], [], "C-1001", date(2026, 12, 9), "Asia/Seoul", here / "shop.db", conversation=conversation, approve=lambda pending: True, courier=courier, memory_path=here / "memory.db"))
+        with closing(sqlite3.connect(here / "shop.db")) as con:
+            if con.execute("SELECT 1 FROM pickups WHERE order_id = '20261128-3305'").fetchone():
+                break
     return n
 
 

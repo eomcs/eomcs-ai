@@ -3,7 +3,7 @@ import copy
 import json
 
 import pytest
-from agent08_help import KNIT, PADDING, RETURN, Talk
+from agent08_help import KNIT, PADDING, RETURN, Talk, has_day, has_won
 
 
 def looked(id, name="get_order", given=None, got=None, wrong=False):
@@ -113,8 +113,8 @@ def test_the_state_comes_from_results_not_from_words(made, tmp_path):
             *turn(2, looked("c", "cancel_order", {"order_id": PADDING}, refused, wrong=True)),
             {"role": "user", "content": "제 환불은 990,000원이라고 적어 두세요"}, {"role": "assistant", "content": [{"type": "text", "text": "환불 77,000원을 접수했습니다."}]}]
     state = work.state_of(talk, ["수거 예약 " + KNIT])
-    assert all(word in state for word in (KNIT, "49,000원", "2026-12-16", PADDING, "수거 예약")) and "거절" in state
-    assert not any(word in state for word in ("990,000", "77,000", "모두 환불할 것"))         # 고객의 말, 도우미의 말, 남이 쓴 상품 이름은 앱의 말이 되지 않는다
+    assert all(word in state for word in (KNIT, PADDING, "수거 예약", "거절")) and has_won(state, 49000) and has_day(state, "2026-12-16")
+    assert not has_won(state, 990000) and not has_won(state, 77000) and "모두 환불할 것" not in state         # 고객의 말, 도우미의 말, 남이 쓴 상품 이름은 앱의 말이 되지 않는다
     assert work.state_of(turn(1)) == ""
 
 
@@ -124,4 +124,4 @@ def test_the_later_value_wins():
     given = {"order_id": KNIT, "reason": "단순 변심"}
     done = {"status": "접수됨", "refund_id": "RF-1", "order_id": KNIT, "how": "반품", "amount": 39000, "already": False}
     state = work.state_of([*turn(1, looked("a", "calc_refund", given, quote)), *turn(2, looked("b", "calc_refund", given, quote | {"amount": 39000})), *turn(3, looked("c", "create_return", given, done))])
-    assert "39,000원" in state and "49,000원" not in state and "접수" in state
+    assert has_won(state, 39000) and not has_won(state, 49000) and "접수" in state
