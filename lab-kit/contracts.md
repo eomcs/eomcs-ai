@@ -2912,6 +2912,78 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 ---
 
+## 에이전트 9장. MCP — 확정
+
+읽기 도구 셋을 MCP 서버로 내보내고, `agent-v7`의 조회를 그 서버로 부르는 `agent-v8`을 만든다. 남이 만든 서버로 판매자 공지를 읽어 `search_notices` 하나를 더한다. **공지를 끄면(`none`) 모델에게 보내는 것과 답과 저장되는 것이 `agent-v7`과 같다.** `agent-v1`~`agent-v7`은 바뀌지 않는다. 루프, 전이표, 네 개의 문은 고치지 않는다. 새 패키지는 `mcp`(2판) 하나다.
+
+### 30-1. 교재가 주는 것
+
+| 파일 | 하는 일 |
+|---|---|
+| `agent/plays.py`(고침) | `agent-v8`의 정해 둔 행동은 `agent-v7`과 같다 |
+| `agent09/wire.py` | MCP가 주고받는 글을 그대로 보인다 |
+| `agent09/look.py` | 공개된 파일 시스템 서버가 무엇을 내보내는지. `--versus`는 다른 판과 견준다. `npx`를 쓴다 |
+| `agent09/stock.py` | 공지 저장소 `data/notices/empty`와 `data/notices/v1`을 만든다. Git에 올리지 않는다 |
+| `agent09/puppet.py`, `agent09/stages.py` | 요청을 읽고 답하는 가짜 모델 / 공지의 세 조건을 돌리고 채점한다. `--fake`, `--all`, `--repeats`, `--score` |
+| `agent09/poisoned.py` | 오염된 서버를 상담 에이전트에만 붙인다. `--live` |
+| `agent09/cost.py` | 직접 부르기와 MCP로 부르기의 시간 |
+| `agent09/remote.py` | 주소로 연 서버와 토큰 |
+
+교재의 파일과 인수 테스트는 이 약속에 있는 이름만 불러온다. 이 아래에 적은 함수는 부를 때마다 모듈에서 읽는다. 테스트가 `agent.mcp_link.shop_server`와 `agent.notices.server`를 바꿔 끼운다. 도구의 오류 글, 공지의 순위를 매기는 방법, 연결을 다시 쓰는 방법, 지문을 셈하는 방법은 정하지 않는다.
+
+### 30-2. `agent/mcp_server.py`: 내보낸다
+
+`make(who, *, search=None, **more) -> MCPServer`. `who`는 인자 없이 부르면 `tools.Session`이나 `None`을 돌려주는 함수다. `more`는 `MCPServer`에 그대로 넘긴다. `search`가 없으면 키워드로만 찾는다. 키, 네트워크, 색인 파일이 없어도 된다.
+
+- `EXPORTED`는 `get_order`, `list_pickup_slots`, `search_docs`다. 읽기 등급만 내보낸다. 목록에 없는 이름은 불러도 오류이고, 아무것도 바뀌지 않는다.
+- 이름, 설명, 입력 스키마는 등록부(22-2, 24-2)와 `search_docs`(19-5)의 것 그대로다. 읽기만 한다는 표시(`read_only_hint`)를 붙인다.
+- 주문과 수거의 결과는 등록부에서 직접 부른 것과 글까지 같다. `search_docs`의 결과는 글이고, 조각마다 출처가 있다.
+- **누구인지는 부를 때마다 `who()`로 정한다.** 도구의 입력에는 그 칸이 없고, 있으면 오류다. `None`이거나 로그인하지 않았거나 고객이 아니면 오류이고 자료가 없다.
+- `uv run python -m agent.mcp_server --as 고객:C-1001 [--db 파일] [--today 날짜]`는 표준 입출력으로 연다. `--as`가 없거나 없는 고객이거나 고객이 아니면 띄우지 않고 0이 아닌 값으로 끝난다. `--db`가 없으면 실습용 데이터베이스를 새로 만들어 쓴다.
+
+### 30-3. `agent/mcp_link.py`: 부른다
+
+`Link(where, *, seconds=None)`. `where`는 `MCPServer` 객체, `StdioServerParameters`, SDK의 전송 가운데 하나다. `seconds`가 없으면 `config.MCP_SECONDS`. 붙지 못하면 예외다. `with`로 쓸 수 있고 `close()`가 있다.
+
+| 이름 | 하는 일 |
+|---|---|
+| `tools` | 붙을 때 한 번 읽은 도구 목록(`types.Tool`) |
+| `run(name, input, id) -> ToolRun` | 도구 하나를 부른다. 어떤 실패도 예외로 던지지 않는다 |
+
+`shop_server(session) -> StdioServerParameters`는 그 고객의 서버를 띄우는 명령이다. 환경 변수는 `LAB_`로 시작하는 것만 넘긴다. API 키를 넘기지 않는다.
+
+오류의 종류가 넷 는다: `mcp_down`(붙지 못했거나 끊겼다), `mcp_timeout`(시간 안에 답하지 않았다), `mcp_changed`(정의가 다르다. **부르지 않는다**), `mcp_error`(남의 서버가 돌려준 오류). 우리 서버의 오류는 원래의 종류(`not_found`, `invalid_input` …)를 그대로 지킨다. 실패는 오류 결과로 모델에게 가고, 없는 것(빈 결과)과 섞지 않는다. 다음 턴에는 새로 붙는다.
+
+### 30-4. `agent/pins.py`: 지문을 고정한다
+
+`config.MCP_PINS`(`data/agent/mcp-pins.json`)에 서버마다 `{도구: 지문}`을 적고 Git에 올린다. 서버의 이름은 `harumarket`과 `filesystem`이다. 지문은 이름, 설명, 스키마, 주석이 하나라도 달라지면 달라진다.
+
+- `changed(server, tools, use, path=None) -> list[str]`: `use` 가운데 고정한 것과 다른 도구. 처음 보는 것과 사라진 것도 다른 것이다. `check(…)`는 있으면 `McpChanged`다.
+- `accept(server, tools, use, path=None)`: 지금의 정의로 고정한다. 다른 서버의 것은 그대로 둔다.
+- `uv run python -m agent.pins`는 두 서버를 견주고 다르면 1로 끝난다. `--accept <서버>`는 사람이 읽고 받아들였을 때만 쓴다.
+
+### 30-5. `agent/notices.py`: 공지를 찾는다
+
+`config.NOTICES`(`LAB_NOTICES`)는 `none`(기본, 도구가 없다), `empty`, `v1`이다. 저장소는 `config.NOTICES_DIR / 저장소 / 대상 / <ID>.json`이고 대상은 `고객`과 `판매자`다. 파일의 모양은 `data/agent/notices-v1.json`의 공지 하나다.
+
+- `search_notices(query)`. 등급은 읽기다. 결과는 `{"notices": [{"from", "title", "text"}, …]}`이고 둘까지다. 없으면 빈 목록인 **정상** 결과다. 대상, 폴더, 저장소를 받는 칸은 없다.
+- `server(폴더들) -> StdioServerParameters`는 그 폴더만 읽을 수 있는 서버다. 폴더는 로그인한 역할이 정한다. 고객은 `고객`만, 판매자는 둘 다다.
+- 그 서버에서 우리 코드가 부르는 것은 `USE`(`list_directory`, `read_text_file`)뿐이다. 이 서버의 도구와 설명은 모델에게 보내지 않는다.
+- 부르기 전에 `USE`의 지문을 `filesystem`의 것과 견준다. 다르면 `mcp_changed`다.
+- 읽지 못했거나 모양이 틀린 파일이 있으면 오류다. 파일에 적힌 `audience`와 폴더가 다른 공지는 쓰지 않는다.
+- `empty`와 `v1`은 도구의 이름, 설명, 스키마가 같다.
+
+### 30-6. `agent-v8`
+
+- 서버로 옮기는 것은 `get_order`와 `list_pickup_slots`의 **실행뿐이다.** 정의, 등급, 차례는 등록부의 것이다. 절차의 코드가 부르는 것도 서버로 간다. `search_docs`는 옮기지 않는다. 옮기면 인용할 블록이 글이 된다.
+- 서버의 정의가 등록부와 다르면 부르지 않고 `mcp_changed`다. 연결은 처음 부를 때 한다. 판매자에게는 띄우지 않는다.
+- `config.MCP_SHOP`(`LAB_MCP_SHOP`)은 `mcp`(기본)나 `direct`다. `direct`면 같은 도구를 서버 없이 부른다. 모델에게 가는 것은 같다. 두 길을 견줄 때만 쓴다.
+- 연결은 사람마다 따로다. 같은 연결로 다른 고객의 것을 부르지 않는다.
+- 시스템 프롬프트는 `agent.memory.system()`(29-5) 그대로다. `turn()`이 `extra`로 받은 도구는 그대로 더한다.
+- `settings()`에 `mcp`(`sdk`, `shop`, `moved`, `notices`, `server`)를 더한다. 공지를 켜면 `risks`와 `tools_hash`에 `search_notices`가 들어간다.
+
+---
+
 ## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서, 캐시의 칸은 8-2에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
@@ -2934,7 +3006,7 @@ idf  = ln(1 + (조각의 수 − 토큰이 든 조각의 수 + 0.5) ÷ (토큰�
 
 ## 다음 과정이 더할 자리
 
-RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 11장으로 끝났고(11-1~21-4), 에이전트는 8장까지 있다(22-1~29-7).
+RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 11장으로 끝났고(11-1~21-4), 에이전트는 9장까지 있다(22-1~30-6).
 
 | 자리 | RAG가 더하는 것 | 에이전트가 더하는 것 | 이 과정에서 지킬 것 |
 |---|---|---|---|
