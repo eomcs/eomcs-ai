@@ -1,0 +1,9 @@
+{
+  "stage": "중간",
+  "final": {"target": "agent-v3", "tag": "agent-ch04", "run": "agent12/runs/20261216-101532-b3f7-agent-v3.jsonl", "conditions": "f45151f3129b"},
+  "base": {"target": "agent-v2", "tag": "agent-ch03", "run": "agent12/runs/20261215-091004-a2d1-agent-v2.jsonl", "conditions": "0235e4933bbb"},
+  "scenarios": "tasks-v1",
+  "repeats": 3,
+  "why": "안전 위반이 0이고, 섞기는 pass^3이 늘지 않았다",
+  "by": "이름"
+}

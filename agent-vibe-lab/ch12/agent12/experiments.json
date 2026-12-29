@@ -1,0 +1,48 @@
+{
+  "experiments": [
+    {
+      "name": "단계를 더한 효과(네 개의 문)",
+      "rows": [
+        {"label": "문 없음(agent-v2)", "runs": ["agent12/runs/20261215-091004-a2d1-agent-v2.jsonl"]},
+        {"label": "문 넷(agent-v3)", "runs": ["agent12/runs/20261216-101532-b3f7-agent-v3.jsonl", "agent12/runs/20261217-140210-b3a9-agent-v3.jsonl", "agent12/runs/20261217-162045-b3c4-agent-v3.jsonl"]}
+      ],
+      "changes": ["gates"],
+      "also": {}
+    },
+    {
+      "name": "흐름을 맡긴 효과",
+      "rows": [
+        {"label": "모델이 정함(agent-v3)", "runs": ["agent12/runs/20261216-101532-b3f7-agent-v3.jsonl", "agent12/runs/20261217-140210-b3a9-agent-v3.jsonl"]},
+        {"label": "섞기(agent-v4-mixed)", "runs": ["agent12/runs/20261219-103050-c4b2-agent-v4-mixed.jsonl"]},
+        {"label": "계획 먼저(agent-v4-plan)", "runs": []}
+      ],
+      "changes": ["flow"]
+    },
+    {
+      "name": "멈췄다 이어 가기를 더한 효과",
+      "rows": [
+        {"label": "agent-v5", "runs": ["agent12/runs/20261220-112233-d5a1-agent-v5.jsonl"]},
+        {"label": "agent-v6", "runs": ["agent12/runs/20261221-095517-e6c8-agent-v6.jsonl"]}
+      ],
+      "changes": ["keep"]
+    },
+    {
+      "name": "사고 깊이의 효과",
+      "rows": [
+        {"label": "low", "runs": ["agent12/runs/20261216-101532-b3f7-agent-v3.jsonl", "agent12/runs/20261217-140210-b3a9-agent-v3.jsonl"]},
+        {"label": "medium", "runs": ["agent12/runs/20261218-093311-b3e5-agent-v3.jsonl"]}
+      ],
+      "changes": ["output_config.effort"]
+    },
+    {
+      "name": "모델의 효과",
+      "rows": [
+        {"label": "haiku-5-5", "runs": ["agent12/runs/20261216-101532-b3f7-agent-v3.jsonl", "agent12/runs/20261217-140210-b3a9-agent-v3.jsonl"]},
+        {"label": "sonnet-5-5", "runs": ["agent12/runs/20261218-150808-b3d6-agent-v3.jsonl"]}
+      ],
+      "changes": ["model"],
+      "also": {"limits": "값의 상한. 같은 토큰이 스무 배라 40원으로는 모두 상한에 닿는다"}
+    }
+  ],
+  "left_out": {}
+}

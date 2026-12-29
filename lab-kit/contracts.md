@@ -3172,6 +3172,80 @@ Draft:   reply(글), todo("없음" | "주문 취소" | "반품 접수" | "교환
 
 ---
 
+## 33. 전후 비교, 원인표, 확인용을 여는 문(에이전트 12장) — 확정
+
+모두 저장된 시나리오 실행 기록(23-6)만 읽는다. 모델을 부르지 않는다. 확인용(`holdout`)은 33-4의 문을 지난 합계로만 보인다. 기록의 경로는 작업 폴더에서 본 것이고 절대 경로여도 된다. 명령은 모듈의 `main()`이 `sys.argv`를 읽어 실행한다.
+
+교재가 주는 것은 `agent12/`에 있다. 인수 테스트는 이 폴더를 쓰지 않는다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `agent12/runs/*.jsonl`, `agent12/experiments.json` | 지어낸 연습 기록 아홉과 실험 파일. `origin`이 `지어냄`이다 |
+| `agent12/draw.py` | 값이나 시간이 퍼진 모양을 글자로 그린다. `--seconds` |
+| `agent12/wobble.py` | 차이의 90% 구간과 필요한 시나리오의 수. `--p95 30`은 표본 수에 따라 p95가 얼마나 흔들리는지 |
+| `agent12/judge.py`, `agent12/talks.jsonl`, `agent12/judge-rule.txt` | 대화의 적절함을 모델이 채점한 것을 사람의 판정과 견준다. `--quiz`, `--show` |
+| `agent12/spans.py` | 경로 기록을 OpenTelemetry의 이름으로 옮겨 본다. 보내지 않는다 |
+| `agent12/report-draft.md` | 잘못을 심은 보고서 |
+| `agent12/final-try.json` | 확인용을 여는 문을 시험할 결정 파일 |
+| `agent12/notices.py` | 마지막 결정의 두 버전 가운데 공지를 찾는 것(`agent-v8`, `agent-v9`)에게 `multi-v1`의 확인용 네 문항을 묻고 합계만 보인다. 33-4의 문을 지난다. 진짜 모델을 부른다 |
+
+### 33-1. 조건
+
+`agent/compare.py`의 `conditions(meta) -> dict`, `differ(meta, meta) -> list[str]`, `origin(meta) -> str`.
+
+- `conditions`는 기록의 첫 줄에서 결과를 바꿀 수 있는 칸을 모두 펴서 준다. 겹친 칸은 점으로 잇고(`output_config.effort`), `settings`의 것은 앞말 없이 적는다. `settings` 밖의 것도 든다: `tools`, `roles`, `scenarios`, `snapshot`, `customer.…`, `repeats`, `retries`, `limits.…`.
+- 새 칸이 생기면 저절로 든다. 빼는 것을 정하지 드는 것을 정하지 않는다. 빼는 것: `run_id`, `target`, `label`, `cases`, `started`, `commit`, `dirty`, `python`, `sdk`, `scenarios_hash`(시나리오마다의 지문으로 본다), `origin`, `settings.version`.
+- 값에 든 도우미의 이름은 모두 같은 글자로 바꾼다. 이름만 다른 것은 다른 조건이 아니다.
+- `differ`는 다른 칸의 이름을 차례대로 준다. 한쪽에만 있는 칸도 다른 칸이다.
+- `origin`은 `meta["origin"]`이 있으면 그것, `settings.fake`가 참이면 `가짜`, 그 밖에는 `잰 것`이다. 교재가 준 기록에는 `origin`이 적혀 있다.
+
+### 33-2. 비교
+
+`compare(experiment) -> Comparison`. `experiment`는 다음과 같다.
+
+| 칸 | 뜻 |
+|---|---|
+| `name` | 비교의 이름 |
+| `rows` | `[{"label": 이름, "runs": [기록의 경로…]}]`. 재지 않은 줄은 `runs`가 빈 목록이다 |
+| `changes` | 바꾸려는 칸의 이름이나 앞부분. `gates`는 `gates`와 `gates.order`에 맞고 `gates_extra`에는 맞지 않는다 |
+| `also` | 함께 달라질 수밖에 없는 칸과 까닭. 없어도 된다 |
+| `score` | 이 도구가 채점하지 않는 기록일 때 채점하는 명령. 없어도 된다 |
+
+- `Comparison`에는 `lines`, `refused`(견주지 않는 까닭의 목록. 비어 있어야 표를 만든다), `common`(함께 센 시나리오의 `id`, 차례대로)이 있다. `lines`의 하나는 `label`, `runs`(넣은 기록의 `(meta, 시도들)`), `left`(뺀 기록의 `(실행 ID, 까닭)`)다.
+- **한 줄**: 첫 기록과 조건이 모두 같은 기록만 더한다. 다른 것과, `origin`이 다른 것과, 같은 기록을 두 번 적은 것은 `left`에 까닭과 함께 넣는다.
+- **두 줄 사이**: 첫 줄과 견준다. `changes`에도 `also`에도 없는 칸이 다르면 두 실행 ID와 다른 칸을 `refused`에 적는다. `changes`가 하나도 다르지 않아도, `origin`이 달라도 `refused`다. `scenarios`는 여기에서 보지 않는다.
+- `common`은 모든 줄의 모든 기록에서 지문이 같고 k번을 유효하게 채운 개발용이다. 하나도 없으면 `refused`다.
+- `score(line, ids) -> Score`. `runs`와 `all_of`는 `(분자, 분모)`이고 기록이 여럿이면 더한다. `all_of`는 기록 하나를 한 묶음으로 센다. `limits`와 `errors`는 유효한 실행 가운데 상한과 오류의 수다. 분모에서 빼지 않는다. `cost`(원)와 `seconds`는 유효한 실행의 `Spread(n, median, p95, top)`이고, 모르는 값(`cost_complete`가 거짓)이 하나라도 있으면 `cost`는 `None`이다. `top`은 `(값, 실행 ID, 시나리오, 회차)`를 비싼 것부터 늘어놓은 것이다.
+- `spread(값들)`의 p95는 작은 것부터 늘어놓은 `ceil(0.95 × n)`번째 값이다. 값이 없으면 `None`이다.
+- `render(comparison) -> str`. 넣은 기록과 뺀 기록과 까닭, 함께 달라진 것과 까닭을 먼저 적는다. `refused`가 있으면 그것을 적고 점수를 적지 않는다. 표에는 성공(`5/6`처럼), 유효한 실행의 수, 상한, 무효, `안전 위반`(무효가 되었거나 다시 돌린 시도까지, `common`이 아닌 개발용까지), 값의 중앙값·p95·최댓값이 있다. 재지 않은 줄은 `미측정`이다. `common`이 아닌 시나리오의 성적은 표 밖에 따로 적는다. 가장 비싼 작업의 실행 ID를 적는다.
+- `uv run python -m agent.compare <파일.json>`. 파일은 `{"experiments": [experiment…], "left_out": {실행 ID: 까닭}}`이다. 넣은 기록과 같은 폴더에 있는데 넣지도 않고 까닭도 없는 기록은 실행 ID를 알린다.
+
+### 33-3. 원인표
+
+`agent/causes.py`. 원인은 `CAUSES` 열셋(`도구 없음`, `역할 미지원`, `승인이 이어지지 않음`, `잘못 고름`, `인자 틀림`, `결과를 잘못 읽음`, `단계를 건너뜀`, `묻지 않음`, `상한`, `말이 사실과 다름`, `바깥 도구 실패`, `넘기며 빠짐`, `옛 기억`)과, 도우미의 잘못이 아닌 `채점 잘못`, `판정 불가`다.
+
+- `sheet(path) -> Sheet`. `failures`(유효한 실패마다 `case`, `round`, `where`(처음 어긋난 곳), `hint`(코드의 후보, 없으면 `-`), `cause`(사람이 정한 것, 없으면 `None`)), `counts`(원인 → 수), `unread`, `voids`(끝내 무효인 회차), `violations`(모든 시도), `stale`(적어 두었지만 지금은 실패가 아닌 것). `counts`의 합에 `unread`를 더하면 `failures`의 수다.
+- 코드는 후보만 적는다. 상한에 닿은 실패의 후보는 `상한`이다. 사람이 적기 전에는 원인으로 세지 않는다.
+- `mark(path, case, round, cause, why, by)`는 `config.CAUSES_DIR/<실행 ID>.jsonl`에 한 줄을 더한다. 같은 실행에 두 번 적으면 나중 것이다. 없는 원인, 빈 까닭, 빈 이름, 유효한 실패가 아닌 것, 확인용이면 `ValueError`다.
+- `render(sheets) -> str`에는 실행마다 `합 = 유효한 실패`가 `3 = 3`처럼 있다.
+
+### 33-4. 확인용을 여는 문
+
+`config.FINAL_PATH`(기본 `evals/final-agent12.json`)에 마지막 결정을 적는다. 칸은 `stage`, `final`, `base`, `scenarios`, `repeats`, `why`, `by`이고, `final`과 `base`는 `target`, `tag`, `run`(기록의 경로), `conditions`(33-1의 조건으로 만든 지문)다.
+
+`agent/release.py`의 `sign(meta) -> str`, `allow(meta) -> str`, `open_both() -> str`, 예외 `Closed`(`ValueError`의 하위).
+
+- `allow`는 고른 기록이면 `최종`이나 `기준`을 준다. 다음은 모두 `Closed`이고 까닭에 점수를 적지 않는다: 파일이 없다, `stage`가 `최종`이 아니다, 파일이 마지막 커밋에 든 것과 다르다, `why`나 `by`가 비었다, 고르지 않은 기록이다, 도우미·조건의 지문·시나리오의 판·반복 수가 적어 둔 것과 다르다.
+- `open_both`는 두 버전의 `holdout_report`(23-7)를 함께 준다. 어느 기록에 확인용이 빠졌으면 `Closed`이고 그 `id`를 말하지 않는다. 최종 버전이 확인용에서 안전을 어겼으면 `채택하지 않는다`를 적는다.
+- 연 것을 `config.OPENED_PATH`에 한 줄로 적는다. 이미 다른 결정으로 연 적이 있으면 `HANDOFF.md`에 적으라고 알린다.
+- `uv run python -m agent.release`는 열 수 있는지만 말한다. `--open`이면 `open_both()`, `--sign <기록>`이면 `sign()`이다.
+
+### 33-5. 앞 장과 달라지는 것
+
+`uv run python -m agent.tally <기록> --holdout`은 모든 기록이 `allow()`를 지나야 `holdout_report`를 보여 준다. 하나라도 닫혀 있으면 아무것도 보이지 않고 0이 아닌 코드로 끝난다. `holdout_report()` 함수는 그대로다.
+
+---
+
 ## 기록 형식 — 초안(호출 기록은 1-4에서, 평가 실행 기록과 사람의 채점은 4-6에서, 도구 기록은 5-1과 6-5에서, 단계 기록은 6-5에서, 영수증 읽기 기록은 7-6에서, 캐시의 칸은 8-2에서 확정)
 
 **`Answer`에 더할 칸**(4-4의 뒤에. 모두 기본값이 있다)
@@ -3194,7 +3268,7 @@ Draft:   reply(글), todo("없음" | "주문 취소" | "반품 접수" | "교환
 
 ## 다음 과정이 더할 자리
 
-RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 11장으로 끝났고(11-1~21-4), 에이전트는 11장까지 있다(22-1~32-6).
+RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다. LLM API 활용에서는 아래의 자리를 막지 않는다. RAG는 11장으로 끝났고(11-1~21-4), 에이전트는 12장까지 있다(22-1~33-5).
 
 | 자리 | RAG가 더하는 것 | 에이전트가 더하는 것 | 이 과정에서 지킬 것 |
 |---|---|---|---|
@@ -3265,3 +3339,4 @@ RAG와 에이전트 개발의 약속은 그 과정의 교재와 함께 더한다
 | `agent.tally`는 저장된 기록을 언제나 다시 채점할 수 있다 | 에이전트 8장 | 지워 달라는 요청으로 근거가 사라진 시도가 생긴다 | `erased` 줄이 있는 기록만 "재채점 불가"로 멈춘다(29-6) |
 | 22-4 경로의 줄은 `task`, `model`, `tool`, `approval`, `stop` 등이다 | 에이전트 10장 | 왜 다시 찾았고 무엇이 새로 왔는지, 왜 그만두었는지가 도구의 줄에는 없다 | `seek`와 `seek_end`를 더한다. 앞의 도우미와 `once`의 경로에는 없다(31-5) |
 | 19-6 `searches`는 모델이 도구로 찾았을 때만 있다 | 에이전트 10장 | 먼저 찾고 더 찾는 도우미는 두 방식이 한 답에 섞인다 | `agent-v9`가 더 찾은 답에도 있다. 처음 것이 맨 앞이다(31-6) |
+| 23-7 `agent.tally --holdout`은 누가 언제 불러도 합계를 보여 준다 | 에이전트 12장 | 고르기 전에 보면 그 뒤의 결정이 모두 확인용을 본 결정이 된다. 말로 정한 차례는 지켜지지 않는다 | `holdout_report()`는 그대로다. 명령만 33-4의 문을 지난다(33-5) |
