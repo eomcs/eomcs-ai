@@ -106,3 +106,18 @@ class Desk:
 
     def sent(self) -> str:
         return json.dumps([body for _id, _step, body in self.room.asked], ensure_ascii=False)
+
+
+def command(monkeypatch, capsys, *args) -> str:
+    """uv run python -m agent.inbox …를 이 프로세스에서 돌리고 출력한 글을 돌려준다."""
+    import runpy
+    import sys
+    import warnings
+    monkeypatch.setattr(sys, "argv", ["agent.inbox", *map(str, args)])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)          # 이미 불러온 모듈을 한 번 더 돌린다는 알림
+        try:
+            runpy.run_module("agent.inbox", run_name="__main__")
+        except SystemExit as e:
+            assert not e.code, f"agent.inbox {' '.join(map(str, args))}: {e.code}"
+    return capsys.readouterr().out

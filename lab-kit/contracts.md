@@ -3120,7 +3120,7 @@ Draft:   reply(글), todo("없음" | "주문 취소" | "반품 접수" | "교환
 
 ### 32-4. 지금 처리한다
 
-`run_now(letters, *, client, db_path=…, today) -> list[row]`. `client`는 `AsyncAnthropic`이다.
+`run_now(letters, *, client, db_path=…, today) -> list[row]`. `client`는 `AsyncAnthropic`이다. 실행을 저장하는 `Run`(32-5)도 여기서부터 쓴다. 교재의 `agent11/mail.py`가 결과를 그것으로 적는다.
 
 - 문의마다 분류(모델) → 주문 확인(코드) → 초안(모델) → 검사(코드)다. 두 호출 모두 구조화 출력이고 도구가 없다. 한 문의의 요청에 다른 문의의 글이 없다. 고객 ID를 보내지 않는다.
 - 읽기만 한다. 데이터베이스를 바꾸지 않고, 고객에게 보내지 않는다.
@@ -3149,6 +3149,14 @@ Draft:   reply(글), todo("없음" | "주문 취소" | "반품 접수" | "교환
 - 결과의 칸은 `run_now`와 같다. `cost_usd`만 `config.BATCH_RATE`(0.5)를 곱한 값이다.
 - 보내기 **전에** `sending`을 참으로 저장하고, 받은 뒤에 거짓으로 바꾼다. 보냈는지 모르게 끊겼으면 참으로 남고, 그 뒤의 `advance`는 보내지 않고 `RuntimeError`다. SDK의 자동 재시도도 끈다. 서버가 받지 않았다고 답한 것(4xx)은 거짓으로 되돌린다.
 
+`python -m agent.inbox`의 명령이다. 문의는 `load()`의 것, 오늘은 `2026-12-09`, 주문은 `scenario.fresh_db()`로 임시 폴더에 만든 처음 상태의 것이다. `data/shop.db`를 읽지 않는다. 명령마다 실행의 `id`와 단계를 출력하고, `끝`이면 문의마다 `id`, 분류, 할 처리, 표시를 표로 출력한다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `now` | `run_now()`로 처리하고 `끝`인 `Run`으로 저장한다 |
+| `submit` | `submit()` |
+| `next <실행>` | `open_run()`으로 열어 `advance()`를 한 번 부른다. 아직이면 `아직 끝나지 않았다`를 출력한다 |
+
 ### 32-6. 검토 화면, 셈, 지우기
 
 `agent/inbox_page.py`의 `render(run_id, rows) -> str`은 파일 하나짜리 HTML이고, `write(run) -> Path`는 실행 파일 옆에 `.html`로 적는다.
@@ -3156,7 +3164,9 @@ Draft:   reply(글), todo("없음" | "주문 취소" | "반품 접수" | "교환
 - 고객의 글, 초안, 주문의 이름은 모두 글자로만 보인다. 밖으로 나가는 주소가 없다.
 - 문의마다 고객의 글, 확인한 주문과 금액, 표시, 초안, 할 처리가 보인다. 고르는 것은 `그대로`, `고쳐서`, `쓰지 않음`이다. 한꺼번에 승인하는 단추, 고객에게 보내는 단추, 처리하는 단추는 없다.
 
-`summary(rows, decided) -> str`. `decided`의 한 줄은 `{"id", "choice", "seconds"}`이고 다른 칸이 있어도 된다. `그대로 2 · 고쳐서 1`처럼 고른 것의 수, **표시가 없었는데** 그대로 쓰지 않은 문의의 `id`, 3초 안에 정한 문의의 `id`를 적는다. 모르는 `id`나 `choice`면 `ValueError`다.
+`agent/inbox.py`의 `summary(rows, decided) -> str`. `decided`의 한 줄은 `{"id", "choice", "seconds"}`이고 다른 칸이 있어도 된다. `그대로 2 · 고쳐서 1`처럼 고른 것의 수, **표시가 없었는데** 그대로 쓰지 않은 문의의 `id`, 3초 안에 정한 문의의 `id`를 적는다. 모르는 `id`나 `choice`면 `ValueError`다.
+
+`python -m agent.inbox`에 명령 둘을 더한다. `page <실행>`은 `open_run()`으로 열어 `inbox_page.write()`가 돌려준 경로를 출력한다. `report <실행> <파일.jsonl>`은 내려받은 파일을 한 줄씩 읽어 `summary()`의 글을 출력한다. 둘 다 모델을 부르지 않는다.
 
 `agent.erase.erase(session, runs=None, inbox=None)`. `inbox`(폴더)를 주면 그 안의 실행마다 그 고객의 줄을 지우고, 줄을 지운 실행의 `.html`을 지우고, 결과에 `문의`(지운 수)를 더한다. 주지 않으면 건드리지 않는다. `python -m agent.erase`는 `--root` 아래의 `inbox/`를 준다.
 

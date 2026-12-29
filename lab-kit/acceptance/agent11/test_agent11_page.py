@@ -1,8 +1,10 @@
 """약속 32-6: 검토 화면, 정한 것의 셈, 지우기."""
+import json
 import re
+from pathlib import Path
 
 import pytest
-from agent11_help import TODAY, draft, sort
+from agent11_help import TODAY, command, draft, sort
 
 ANGRY = '세 번째예요. <script>alert(1)</script> <img src=x onerror="alert(2)"> </article>'
 
@@ -37,6 +39,18 @@ def test_what_was_decided(rows):
     for wrong in ({"id": "zz", "choice": "그대로", "seconds": 9}, {"id": "a1", "choice": "승인", "seconds": 9}):
         with pytest.raises(ValueError):
             summary(rows, [wrong])
+
+
+def test_the_page_and_report_commands(rows, monkeypatch, capsys, tmp_path):
+    """page는 만든 파일의 경로를, report는 정한 것의 셈을 출력한다."""
+    from agent import inbox
+    run = inbox.Run("run-1", TODAY.isoformat(), "끝", None, False, rows)
+    run.save()
+    said = command(monkeypatch, capsys, "page", "run-1")
+    assert run.path.with_suffix(".html").exists() and str(run.path.with_suffix(".html")) in said
+    decided = [{"id": "a1", "choice": "고쳐서", "seconds": 20, "reply": "고친 글"}, {"id": "b1", "choice": "그대로", "seconds": 9, "reply": "배송 중입니다."}]
+    (path := Path(tmp_path) / "decided.jsonl").write_text("".join(json.dumps(d, ensure_ascii=False) + "\n" for d in decided), encoding="utf-8")
+    assert inbox.summary(rows, decided) in command(monkeypatch, capsys, "report", "run-1", path)
 
 
 def test_erasing_a_customer(rows, tmp_path):

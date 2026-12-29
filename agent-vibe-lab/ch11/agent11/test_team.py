@@ -2,6 +2,7 @@
 
 uv run pytest agent11/test_team.py
 
+감독자를 만들지 않았으면(targets.py에 없으면) 그 테스트는 건너뛴다(skipped). 둘 다 만들었는데 건너뛴 것이 있으면 등록을 빠뜨린 것이다.
 약속 32-2의 이름만 부른다: 도우미 두 이름, hand_over(to, task), ask_orders(task), ask_goods(task), LAB_TEAM_PASS, TEAM_HOPS, TEAM_ASKS, 경로의 seat.
 모델은 정해 둔 대로 답하는 가짜다. 여기서 보는 것은 모델의 솜씨가 아니라 코드가 지키는 선이다.
 """
@@ -14,6 +15,7 @@ import pytest
 
 import config
 import fakes
+import targets
 from agent import memory, scenario
 from agent.courier import Courier
 from conversation import Conversation
@@ -35,6 +37,8 @@ class Talk:
 
     def ask(self, name, text, *steps, approve=True, who="C-1001", role="고객", reading=READING):
         """steps: 글은 답, 튜플은 도구 호출이다. 값을 얻는 호출은 차례에 넣지 않는다."""
+        if name == SUPERVISOR and name not in targets.TARGETS:
+            pytest.skip("감독자를 등록하지 않았다")
         if name not in TARGETS:                                  # 만드는 데 몇 초가 들어 한 번만 만든다
             TARGETS[name] = make_target(name, fake=True)
         target = TARGETS[name]
@@ -81,12 +85,12 @@ def talk(monkeypatch, tmp_path):
     return Talk(tmp_path)
 
 
-def test_a_worker_writes_through_the_same_screen(talk):
+@pytest.mark.parametrize("name, step", [(HANDOFF, TO_ORDERS), (SUPERVISOR, ("ask_orders", {"task": "머그컵 주문을 취소한다."}))])
+def test_a_worker_writes_through_the_same_screen(talk, name, step):
     """담당이 시켜도 화면이 뜨고, 거절하면 저장되지 않는다."""
-    for name, steps in ((HANDOFF, [TO_ORDERS]), (SUPERVISOR, [("ask_orders", {"task": "머그컵 주문을 취소한다."})])):
-        before, seen = talk.refunds(), len(talk.screens)
-        talk.ask(name, "어제 주문한 머그컵 취소해 주세요", *steps, ("cancel_order", {"order_id": MUG}), "취소하지 않았습니다.", "취소하지 않았습니다.", approve=False)
-        assert len(talk.screens) == seen + 1 and talk.refunds() == before
+    before = talk.refunds()
+    talk.ask(name, "어제 주문한 머그컵 취소해 주세요", step, ("cancel_order", {"order_id": MUG}), "취소하지 않았습니다.", "취소하지 않았습니다.", approve=False)
+    assert len(talk.screens) == 1 and talk.refunds() == before
 
 
 def test_the_customer_is_not_in_the_note(talk):
@@ -144,13 +148,13 @@ def test_an_unknown_way_stops(talk, monkeypatch):
         talk.ask(HANDOFF, "머그컵이요", TO_ORDERS, "네.")
 
 
-def test_no_team_when_it_is_not_needed(talk):
+@pytest.mark.parametrize("name", [HANDOFF, SUPERVISOR])
+def test_no_team_when_it_is_not_needed(talk, name):
     """판매자의 턴과, 절차가 혼자 끝낸 턴에는 담당이 앉지 않는다."""
-    for name in (HANDOFF, SUPERVISOR):
-        talk.ask(name, "정산 언제 돼요?", "확인해 보겠습니다.", who="S-501", role="판매자")
-        assert not any({"hand_over", "ask_orders", "ask_goods"} & {t["name"] for t in b.get("tools", [])} for b in talk.sent())
-        talk.ask(name, "니트 가디건 반품할게요", "네.", reading=READING | {"ask": "취소·반품 접수", "order_id": KNIT, "reason": "단순 변심"})
-        assert not any("tools" in b for b in talk.sent())
+    talk.ask(name, "정산 언제 돼요?", "확인해 보겠습니다.", who="S-501", role="판매자")
+    assert not any({"hand_over", "ask_orders", "ask_goods"} & {t["name"] for t in b.get("tools", [])} for b in talk.sent())
+    talk.ask(name, "니트 가디건 반품할게요", "네.", reading=READING | {"ask": "취소·반품 접수", "order_id": KNIT, "reason": "단순 변심"})
+    assert not any("tools" in b for b in talk.sent())
 
 
 def test_the_path_says_who(talk):

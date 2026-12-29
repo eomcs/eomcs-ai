@@ -1,7 +1,7 @@
 """약속 32-5: 배치로 맡기고, 이름으로 맞추고, 보냈는지 모르면 다시 보내지 않는다."""
 import httpx2
 import pytest
-from agent11_help import TODAY, Room, draft, sort
+from agent11_help import TODAY, Room, command, draft, sort
 
 ANSWERS = {"a1": [sort(product="니트"), draft("49,000원을 돌려받으십니다.", "반품 접수")], "b1": [sort("배송", "롱패딩", None), draft("배송 중입니다.")], "c1": [sort("불만", reason=None), draft("죄송합니다.")]}
 
@@ -82,3 +82,29 @@ def test_a_refused_batch_is_not_unsure(desk, three):
     with pytest.raises(Exception):
         inbox.submit(three, client=Room(ANSWERS, three, refuse=400).api.client(), today=TODAY)
     assert not any(inbox.open_run(p.stem).sending for p in config.INBOX_DIR.glob("*.json"))
+
+
+def test_the_commands(monkeypatch, capsys, tmp_path):
+    """now, submit, next를 명령줄에서 부른다. 주문은 언제나 처음 상태의 것이다. data/shop.db가 없어도 돈다."""
+    import config
+    import llm
+    import shop
+    from agent import inbox
+    letters = inbox.load()
+    room = Room({x.id: [sort(product="니트"), draft()] for x in letters}, letters, waits=1)
+    monkeypatch.setattr(shop, "DB_PATH", tmp_path / "없는.db")
+    one, many = room.api.client(), room.api.async_client()       # llm의 함수로 만들므로 바꿔 끼우기 전에 만든다
+    for name, made in {"get_client": one, "make_client": one, "make_async_client": many}.items():
+        monkeypatch.setattr(llm, name, lambda made=made, **_: made)
+    ids = lambda: {p.stem for p in config.INBOX_DIR.glob("*.json")}
+    said = command(monkeypatch, capsys, "now")
+    [now] = ids()
+    assert now in said and all(x.id in said for x in letters) and inbox.open_run(now).stage == "끝"
+    assert any(r["facts"]["orders"] for r in inbox.open_run(now).rows)
+    said = command(monkeypatch, capsys, "submit")
+    [id] = ids() - {now}
+    assert id in said and inbox.open_run(id).stage == "분류"
+    assert "아직 끝나지 않았다" in command(monkeypatch, capsys, "next", id)
+    for _ in range(3):
+        said = command(monkeypatch, capsys, "next", id)
+    assert inbox.open_run(id).stage == "끝" and all(x.id in said for x in letters)

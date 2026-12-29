@@ -69,6 +69,8 @@ def main() -> None:
     for r in runs[1:]:
         if (r["k"], r["customer"], r["hashes"]) != (base["k"], base["customer"], base["hashes"]):
             raise SystemExit(f"{base['name']}와 {r['name']}은 시나리오, 반복 수, 고객, 채운 회차 가운데 다른 것이 있다. 견주지 않는다")
+        if r["fake"] != base["fake"]:
+            raise SystemExit(f"{base['name']}와 {r['name']} 가운데 하나는 가짜 응답의 기록이고 하나는 진짜로 잰 것이다. 견주지 않는다. 모두 가짜이거나 모두 진짜여야 한다")
         if r["plain"] != base["plain"]:
             raise SystemExit(f"{base['name']}와 {r['name']}은 구조 말고 다른 것도 다르다(모델, 도구, 자료, 상한, 기본 지시 가운데). 무엇 때문에 달라졌는지 말할 수 없다. 견주지 않는다")
     print(f"개발용 {len(base['hashes'])}개 × {base['k']}번\n\n{table(runs)}")

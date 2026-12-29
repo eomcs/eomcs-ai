@@ -8,7 +8,7 @@ uv run python -m agent11.mail --batch      배치로 맡기고, 두 번 받는�
 import json
 import sys
 import tempfile
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import httpx2
@@ -61,6 +61,11 @@ class Mailroom(fakes.FakeAPI):
                 "request_counts": {"processing": 0 if ended else count, "succeeded": count if ended else 0, "errored": 0, "canceled": 0, "expired": 0}}
 
 
+def table(rows: list[dict]) -> str:
+    return "| 차례 | 문의 | 분류 | 주문 | 할 처리 | 표시 |\n|---|---|---|---|---|---|\n" + "\n".join(
+        f"| {n} | {r['id']} | {r['kind']} | {len(r['facts']['orders'])} | {r['draft']['todo'] if r['draft'] else '-'} | {', '.join(r['flags']) or '-'} |" for n, r in enumerate(rows, 1))
+
+
 def main() -> None:
     config.LOG_PATH = config.LOG_PATH.with_name("fake.jsonl")
     letters, today = inbox.load(), date(2026, 12, 9)
@@ -70,16 +75,16 @@ def main() -> None:
         if sys.argv[1:] == ["--batch"]:
             run, client = inbox.submit(letters, client=room.client(), today=today), room.client()
             for n in range(1, 6):
-                if run.stage == inbox.DONE:
+                if run.stage == "끝":
                     break
                 before = run.stage
                 moved = inbox.advance(run, client=client, db_path=db)
                 print(f"{n}번째로 받으러 감: {before} → {run.stage if moved else '아직 끝나지 않았다'}")
         else:
-            run = inbox.Run(f"fake-{inbox.new_id()}", today.isoformat(), inbox.DONE, None, False, inbox.run_now(letters, client=room.async_client(), db_path=db, today=today))
+            run = inbox.Run(f"fake-{datetime.now():%Y%m%d-%H%M%S}", today.isoformat(), "끝", None, False, inbox.run_now(letters, client=room.async_client(), db_path=db, today=today))
             run.save()
     print(f"실행 {run.id} · 문의 {len(run.rows)}건 · 모델 호출 {sum(len(b['requests']) for b in room.batches) or len(room.requests)}번 · 값 {sum(r['cost_usd'] for r in run.rows) * config.USD_TO_KRW:.2f}원(가짜 토큰)\n")
-    print(inbox.table(run.rows))
+    print(table(run.rows))
 
 
 if __name__ == "__main__":

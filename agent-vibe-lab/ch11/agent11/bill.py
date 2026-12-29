@@ -2,7 +2,7 @@
 
 uv run python -m agent11.bill [t05,t12]       개발용 시나리오를 한 번씩. 약 15초
 
-세 도우미의 행동을 똑같이 정해 두었다. 그러니 이 표는 "나눈 모양만으로 더 드는 것"이다. 성공률은 말해 주지 않는다.
+도우미마다 행동을 똑같이 정해 두었다. 그러니 이 표는 "나눈 모양만으로 더 드는 것"이다. 성공률은 말해 주지 않는다.
 """
 import json
 import sys
@@ -15,9 +15,9 @@ from pathlib import Path
 import config
 from agent import customer, plays, scenario
 from agent.task_run import Attempt
-from targets import make_target
+from targets import TARGETS, make_target
 
-NAMES = ("agent-v9", "agent-v10-handoff", "agent-v10-supervisor")
+NAMES = tuple(n for n in ("agent-v9", "agent-v10-handoff", "agent-v10-supervisor") if n in TARGETS)      # 만들어 등록한 것만 센다
 size = lambda x: len(json.dumps(x, ensure_ascii=False))
 
 
