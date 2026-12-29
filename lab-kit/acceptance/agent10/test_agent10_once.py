@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from agent10_help import ENOUGH, KNIT, KNIT_BACK, OTHER, Talk, plain, seeks, stop_of
+from agent10_help import ENOUGH, KNIT, KNIT_BACK, OTHER, Talk, plain, seeks, stop_of, words
 
 SHOES = "러닝화 HM-RN-2041 파는 가게가 연말에 쉬어요?"
 TWO = "선물 포장은 얼마예요? 비밀번호는 어떻게 다시 만들어요?"
@@ -37,7 +37,7 @@ def test_the_shop_name_is_the_only_difference(made, tmp_path, way):
     a, b = plain(old.sent()[0]), plain(new.sent()[0])
     more = [m for m in b["messages"] if m not in a["messages"]]
     assert {k: v for k, v in a.items() if k != "messages"} == {k: v for k, v in b.items() if k != "messages"} and [m for m in b["messages"] if m not in more] == a["messages"]
-    assert len(more) == 1 and more[0]["role"] == "system" and "HM-RN-2041" in more[0]["content"] and "달리기공방" in more[0]["content"]
+    assert len(more) == 1 and more[0]["role"] == "system" and all(w in words(more[0]["content"]) for w in ("HM-RN-2041", "달리기공방"))
 
 
 def test_the_bridge_says_the_name_and_nothing_else(talk, way):

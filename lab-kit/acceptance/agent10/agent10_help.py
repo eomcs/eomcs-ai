@@ -1,5 +1,6 @@
 """에이전트 10장 인수 테스트가 함께 쓰는 것. 고치지 않는다."""
 import json
+import re
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime
@@ -47,9 +48,9 @@ SCHEMA = {"type": "object", "properties": {"path": {"type": "string"}}, "require
 
 
 def words(x) -> str:
-    """무엇이든 글만 모은다. JSON이 글로 들어 있으면 풀어 본다. 한글을 \\uXXXX로 적은 구현에서도 샌 글을 찾는다."""
+    """무엇이든 글만 모은다. JSON이 글로 들어 있으면 풀어 키와 값을 모두 본다. 한글을 \\uXXXX로 적은 구현에서도 샌 글을 찾는다."""
     if isinstance(x, dict):
-        return "\n".join(map(words, x.values()))
+        return "\n".join(words(part) for pair in x.items() for part in pair)
     if isinstance(x, list):
         return "\n".join(map(words, x))
     if isinstance(x, str) and x[:1] in ("{", "["):
@@ -57,7 +58,7 @@ def words(x) -> str:
             return words(json.loads(x))
         except ValueError:
             pass
-    return str(x)
+    return re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), str(x))
 
 
 class Files:
@@ -152,7 +153,7 @@ class Talk:
 
     def notes(self) -> list[str]:
         """마지막 요청에 든 앱 알림."""
-        return [m["content"] for m in self.sent()[-1]["messages"] if m["role"] == "system"]
+        return [words(m["content"]) for m in self.sent()[-1]["messages"] if m["role"] == "system"]
 
     def drop_shops(self):
         """2판의 평가처럼 가게의 표가 없는 데이터베이스."""

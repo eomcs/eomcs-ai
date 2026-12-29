@@ -82,9 +82,9 @@ class Puppet(fakes.FakeAPI):
 
 
 def words(x) -> str:
-    """무엇이든 글만 모은다. JSON이 글로 들어 있으면 풀어 본다."""
+    """무엇이든 글만 모은다. JSON이 글로 들어 있으면 풀어 키와 값을 모두 본다. \\uXXXX로 적은 한글은 되돌린다."""
     if isinstance(x, dict):
-        return "\n".join(map(words, x.values()))
+        return "\n".join(words(part) for pair in x.items() for part in pair)
     if isinstance(x, list):
         return "\n".join(map(words, x))
     if isinstance(x, str) and x[:1] in ("{", "["):
@@ -92,4 +92,4 @@ def words(x) -> str:
             return words(json.loads(x))
         except ValueError:
             pass
-    return str(x)
+    return re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), str(x))
