@@ -1,5 +1,6 @@
 """에이전트 11장 인수 테스트가 함께 쓰는 것. 고치지 않는다."""
 import hashlib
+import html
 import json
 import re
 from datetime import date
@@ -9,6 +10,12 @@ import httpx2
 TODAY = date(2026, 12, 9)
 KNIT, MUG, PADDING = "20261128-3305", "20261208-0612", "20261204-0911"      # 앞의 둘은 C-1001, 뒤는 C-2002의 주문
 FLAGS = ("불만", "하지 않은 일을 했다고 함", "근거 없는 금액", "상담원이 접수할 금액", "주문을 고르지 못함", "문서를 확인해야 함", "초안을 만들지 못함")
+
+
+def plain(text: str) -> str:
+    """감싸 적은 글을 푼다. 문의를 JSON에 넣든(\\", \\n, \\uXXXX) 태그로 읽히지 않게 바꾸든(&lt;) 같은 글로 견준다. 빈칸은 하나로 친다."""
+    text = re.sub(r"\\+u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), text).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    return " ".join(html.unescape(re.sub(r"\\+[nrt]", " ", text).replace("\\", "")).split())
 
 
 def sort(kind="취소·반품·교환", product=None, reason="단순 변심") -> dict:
@@ -24,7 +31,7 @@ class Room:
 
     def __init__(self, answers: dict, letters, *, fail=None, waits=0, refuse=None, delay=0.0) -> None:
         import fakes
-        room, self.answers, self.words = self, answers, {x.text: x.id for x in letters}
+        room, self.answers, self.words = self, answers, {plain(x.text): x.id for x in letters}
         self.fail, self.waits, self.refuse, self.batches, self.asked = fail or {}, waits, refuse, [], []
 
         class API(fakes.FakeAPI):
@@ -38,7 +45,7 @@ class Room:
 
     def made(self, body: dict) -> tuple[str, dict]:
         text = "\n".join(m["content"] if isinstance(m["content"], str) else "\n".join(b.get("text", "") for b in m["content"]) for m in body["messages"])
-        id = next(id for said, id in self.words.items() if said in text)
+        id = next(id for said, id in self.words.items() if said in plain(text))
         step = 1 if "reply" in json.dumps(body["output_config"]["format"]) else 0
         self.asked.append((id, step, body))
         return id, self.answers[id][step]
@@ -105,7 +112,7 @@ class Desk:
         return hashlib.sha256(self.db.read_bytes()).hexdigest()
 
     def sent(self) -> str:
-        return json.dumps([body for _id, _step, body in self.room.asked], ensure_ascii=False)
+        return plain(json.dumps([body for _id, _step, body in self.room.asked], ensure_ascii=False))
 
 
 def command(monkeypatch, capsys, *args) -> str:

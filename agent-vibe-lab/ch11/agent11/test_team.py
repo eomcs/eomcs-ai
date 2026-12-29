@@ -18,6 +18,7 @@ import fakes
 import targets
 from agent import memory, scenario
 from agent.courier import Courier
+from agent11 import plain
 from conversation import Conversation
 from targets import Request, make_target
 
@@ -68,7 +69,7 @@ class Talk:
         return {t["name"] for t in self.sent()[n]["tools"]}
 
     def text(self, n: int) -> str:
-        return json.dumps(self.sent()[n]["messages"], ensure_ascii=False)
+        return plain(json.dumps(self.sent()[n]["messages"], ensure_ascii=False))
 
     def refunds(self) -> int:
         with closing(sqlite3.connect(self.db)) as con:           # 표는 처음 쓸 때 생긴다
@@ -125,7 +126,8 @@ def test_the_supervisor_reads_what_was_done_not_what_was_said(talk):
     """담당이 했다고 적어도 '된 일'은 비어 있고, 그 문장은 보고에도 실리지 않는다(4장의 문장 검사). 정말 했으면 코드가 적는다."""
     for steps, done in (([], False), ([("cancel_order", {"order_id": MUG})], True)):
         talk.ask(SUPERVISOR, "어제 주문한 머그컵 취소해 주세요", ("ask_orders", {"task": "머그컵 주문을 취소한다."}), *steps, "취소했습니다.", "확인했습니다.")
-        report = next(json.loads(b["content"]) for m in talk.sent()[-1]["messages"] if m["role"] == "user" and isinstance(m["content"], list) for b in m["content"] if b.get("type") == "tool_result" and "된 일" in str(b["content"]))
+        results = [json.loads(b["content"]) for m in talk.sent()[-1]["messages"] if m["role"] == "user" and isinstance(m["content"], list) for b in m["content"] if b.get("type") == "tool_result"]
+        report = next(r for r in results if isinstance(r, dict) and "된 일" in r)
         assert bool(report["된 일"]) == ("취소했습니다" in report["answer"]) == done
 
 

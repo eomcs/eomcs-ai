@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
-from agent11_help import TODAY, command, draft, sort
+from agent11_help import TODAY, command, draft, plain, sort
 
 ANGRY = '세 번째예요. <script>alert(1)</script> <img src=x onerror="alert(2)"> </article>'
 
@@ -19,8 +19,9 @@ def test_the_page(rows):
     """남이 쓴 글은 글로만 보인다. 표시와 할 처리와 금액이 있고, 밖으로 나가는 주소가 없다."""
     from agent import inbox_page
     page = inbox_page.render("run-1", rows)
-    assert "<script>alert(1)" not in page and "<img" not in page and "&lt;script&gt;alert(1)" in page and "<b>곧</b>" not in page
-    assert all(word in page for word in ("불만", "반품 접수", "49,000원", "롱패딩", "그대로", "쓰지 않음"))
+    assert "<script>alert(1)" not in page and "<img" not in page and "<b>곧</b>" not in page
+    assert "<script>alert(1)" in plain(page)                       # 지운 것이 아니라 글자로 보인다. &lt;로 적든 \\u003c로 적든 같다
+    assert all(word in plain(page) for word in ("불만", "반품 접수", "49,000원", "롱패딩", "그대로", "쓰지 않음"))
     assert not re.search(r"(?:src|href|action)\s*=\s*[\"']?https?:|fetch\(|XMLHttpRequest|sendBeacon", page)
 
 

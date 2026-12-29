@@ -16,6 +16,7 @@ import httpx2
 import config
 import fakes
 from agent import inbox, scenario
+from agent11 import plain
 
 ANSWERS = {a["id"]: a for a in map(json.loads, Path(__file__).with_name("mail.jsonl").read_text(encoding="utf-8").splitlines())}
 
@@ -28,8 +29,8 @@ class Mailroom(fakes.FakeAPI):
         self.letters, self.fail, self.waits, self.batches = {x.text: x.id for x in letters}, fail or {}, waits, []
 
     def answer(self, body: dict) -> tuple[str, dict]:
-        text = json.dumps(body["messages"], ensure_ascii=False)
-        id = next(id for said, id in self.letters.items() if json.dumps(said, ensure_ascii=False)[1:-1] in text)
+        text = plain(json.dumps(body["messages"], ensure_ascii=False))
+        id = next(id for said, id in self.letters.items() if plain(said) in text)
         made = ANSWERS[id]["draft" if "reply" in json.dumps(body["output_config"]) else "sort"]
         return id, fakes.ok(json.dumps(made, ensure_ascii=False))[2]
 

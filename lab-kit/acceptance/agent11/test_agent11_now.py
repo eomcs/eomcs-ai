@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from agent11_help import FLAGS, KNIT, MUG, PADDING, draft, sort
+from agent11_help import FLAGS, KNIT, MUG, PADDING, draft, plain, sort
 
 
 def test_the_letters_are_read_and_kept_apart(desk, tmp_path):
@@ -41,7 +41,7 @@ def test_one_letter_never_reads_another(desk):
     letters = [desk.letter("a1", "니트 가디건 반품하고 싶어요"), desk.letter("b1", "롱패딩 언제 와요?", "C-2002")]
     desk.now({"a1": [sort(product="니트"), draft()], "b1": [sort("배송", "롱패딩", None), draft()]}, letters)
     for id, _step, body in desk.room.asked:
-        text = json.dumps(body["messages"], ensure_ascii=False)
+        text = plain(json.dumps(body["messages"], ensure_ascii=False))
         assert ("니트" in text) == (id == "a1") and ("롱패딩" in text) == (id == "b1")
 
 

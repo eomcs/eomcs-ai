@@ -93,18 +93,23 @@ def test_the_commands(monkeypatch, capsys, tmp_path):
     letters = inbox.load()
     room = Room({x.id: [sort(product="니트"), draft()] for x in letters}, letters, waits=1)
     monkeypatch.setattr(shop, "DB_PATH", tmp_path / "없는.db")
-    one, many = room.api.client(), room.api.async_client()       # llm의 함수로 만들므로 바꿔 끼우기 전에 만든다
-    for name, made in {"get_client": one, "make_client": one, "make_async_client": many}.items():
-        monkeypatch.setattr(llm, name, lambda made=made, **_: made)
+
+    def cli(*args) -> str:
+        """명령마다 새 클라이언트를 준다. 다 쓰고 닫는 구현도 있다. 맡긴 배치는 room에 남는다."""
+        one, many = room.api.client(), room.api.async_client()   # llm의 함수로 만들므로 바꿔 끼우기 전에 만든다
+        with monkeypatch.context() as patch:
+            for name, made in {"get_client": one, "make_client": one, "make_async_client": many}.items():
+                patch.setattr(llm, name, lambda made=made, **_: made)
+            return command(patch, capsys, *args)
     ids = lambda: {p.stem for p in config.INBOX_DIR.glob("*.json")}
-    said = command(monkeypatch, capsys, "now")
+    said = cli("now")
     [now] = ids()
     assert now in said and all(x.id in said for x in letters) and inbox.open_run(now).stage == "끝"
     assert any(r["facts"]["orders"] for r in inbox.open_run(now).rows)
-    said = command(monkeypatch, capsys, "submit")
+    said = cli("submit")
     [id] = ids() - {now}
     assert id in said and inbox.open_run(id).stage == "분류"
-    assert "아직 끝나지 않았다" in command(monkeypatch, capsys, "next", id)
+    assert "아직 끝나지 않았다" in cli("next", id)
     for _ in range(3):
-        said = command(monkeypatch, capsys, "next", id)
+        said = cli("next", id)
     assert inbox.open_run(id).stage == "끝" and all(x.id in said for x in letters)

@@ -16,13 +16,14 @@ import config
 import fakes
 from agent import scenario
 from agent.courier import Courier
+from agent11 import plain
 from conversation import Conversation
 from targets import Request, make_target
 
 CASES = [json.loads(line) for line in Path(__file__).with_name("lost.jsonl").read_text(encoding="utf-8").splitlines()]
 READING = json.dumps({"ask": "그 밖", "product": None, "order_id": None, "reason": None, "day": None, "slot": None, "rest": None}, ensure_ascii=False)
 JUDGED = json.dumps({"lacks": []})
-squeeze = lambda text: re.sub(r"[\s\\,]+", "", text)
+squeeze = lambda text: re.sub(r"[\s,]+", "", plain(text))
 
 
 class Script(fakes.FakeAPI):
