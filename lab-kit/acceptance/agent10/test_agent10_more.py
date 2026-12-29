@@ -98,6 +98,14 @@ def test_the_rest_of_the_list_is_dropped_when_nothing_new_comes(talk):
     assert [s["n"] for s in seeks(answer)] == [1, 2, 3] and stop_of(answer) == "새것 없음"
 
 
+def test_the_same_words_in_one_list_are_searched_once(talk):
+    """한 번에 적은 것끼리도 띄어쓰기만 다르면 같은 말이다. 같은 검색을 되풀이하다가 새것이 없다며 멈추지 않는다."""
+    answer = ask(talk, lacks(("공지", "없는말XYZ"), ("공지", "없는말 XYZ"), REST[0]), ENOUGH, DONE)
+    assert [t["input"]["query"] for t in answer.tool_calls] == ["없는말XYZ", REST[0][1]] and stop_of(answer) == "충분"
+    answer = ask(talk, lacks(("문서", REST[0][1]), REST[0]), ENOUGH, DONE)                 # 곳이 다르면 다른 검색이다
+    assert [t["name"] for t in answer.tool_calls] == ["search_docs", "search_notices"]
+
+
 def test_the_path_can_be_read(talk):
     """새로 생긴 두 줄도 사람이 읽을 수 있다. agent.paths가 모르는 줄이라고 멈추지 않는다."""
     from agent.paths import render

@@ -64,3 +64,24 @@ def test_notices_can_be_read_without_npx(monkeypatch, tmp_path):
     assert {r["error"] for r in got.values()} == {None}
     assert "M03" in str(got["판매자"]["result"]) and "M03" not in str(got["고객"]["result"])
     assert (config.NOTICES_DIR, config.MCP_PINS, config.MCP_PINS.read_text(encoding="utf-8")) == before and notices.server is broken
+
+
+CODE, SHOP = "HM-RN-2041", "달리기공방"
+note = lambda text: {"role": "system", "content": text}
+
+
+@pytest.mark.parametrize("told, messages", [
+    (True, [note(f"[앱 알림] {CODE}의 판매 가게: {SHOP}")]),
+    (True, [note(f'[앱 알림] {CODE}의 판매 가게: "{SHOP}"')]),
+    (True, [note(f'{{"shop": "{SHOP}", "product": "{CODE}"}}')]),
+    (True, [note(f"[앱 알림] 고객이 말한 상품을 파는 가게를 앱이 확인했다. 가게의 이름은 {SHOP}이고, 이 이름으로 공지를 찾을 수 있다. 상품은 {CODE}다.")]),
+    (False, []),
+    (False, [note(f"[앱 알림] {CODE}의 판매 가게: 포근상회")]),
+    (False, [note(f"[앱 알림] {CODE}"), note(f"[앱 알림] {SHOP}")]),
+    (False, [{"role": "user", "content": f"{CODE}는 {SHOP}에서 샀어요"}])])
+def test_the_puppet_reads_the_note_and_not_its_wording(made, told, messages):
+    """앱 알림의 문구는 약속이 정하지 않는다. 가짜 모델은 상품과 가게가 한 알림에 함께 있는지만 본다. 고객의 말은 앱이 확인한 것이 아니다."""
+    from agent import multi
+    from agent10.puppet import Puppet
+    case = next(c for c in multi.load() if c.id == "m09")
+    assert Puppet(case, made("agent-v9"), "exact").linked(0, messages) == told

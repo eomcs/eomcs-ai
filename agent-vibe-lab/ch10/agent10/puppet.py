@@ -49,7 +49,7 @@ class Puppet(fakes.FakeAPI):
         text = squeeze(words(body["messages"]))
         came = [all(squeeze(line) in text for line in lines) for lines in self.lines]
         self.replies = [fakes.ok(json.dumps(self.judged(came), ensure_ascii=False)) if is_judge(body) else
-                        fakes.ok(json.dumps(READING, ensure_ascii=False)) if "tools" not in body else self.answer(body, came, text)]
+                        fakes.ok(json.dumps(READING, ensure_ascii=False)) if "tools" not in body else self.answer(body, came)]
         return super().__call__(request, asynchronous)
 
     def judged(self, came: list[bool]) -> dict:
@@ -59,11 +59,11 @@ class Puppet(fakes.FakeAPI):
         self.asks = [a for a in self.asks if a not in lacks]          # 같은 말을 두 번 내지 않는다
         return {"lacks": [{k: a[k] for k in ("where", "query", "why")} for a in lacks]}
 
-    def answer(self, body: dict, came: list[bool], text: str) -> tuple:
+    def answer(self, body: dict, came: list[bool]) -> tuple:
         names = {b["name"] for m in body["messages"] if isinstance(m["content"], list) for b in m["content"] if b["type"] == "tool_use"}
         if not all(came) and self.case.store == "판매자 공지" and "search_notices" in {t["name"] for t in body["tools"]} - names:
             return fakes.tool_streamed("search_notices", {"query": self.case.text[:100]})
-        said = [" ".join(lines) + self.plainly(n, lines) for n, lines in enumerate(self.lines) if came[n] and self.linked(n, text)]
+        said = [" ".join(lines) + self.plainly(n, lines) for n, lines in enumerate(self.lines) if came[n] and self.linked(n, body["messages"])]
         return fakes.streamed(" ".join(said + [HOLD] * (len(said) < len(came))))
 
     def plainly(self, n: int, lines: list[str]) -> str:
@@ -71,13 +71,14 @@ class Puppet(fakes.FakeAPI):
         musts = self.case.must if len(self.lines) == 1 else [self.case.must[n]]
         return "".join(f" 곧 '{ws[0]}'" for ws in musts if not any(w in line for w in ws for line in lines))
 
-    def linked(self, n: int, text: str) -> bool:
-        """물은 상품의 이야기인지 알 수 있을 때만 옮긴다. 공지에 상품 코드가 있거나, 그 상품을 파는 가게라고 앱이 알려 주었거나."""
+    def linked(self, n: int, messages: list[dict]) -> bool:
+        """물은 상품의 이야기인지 알 수 있을 때만 옮긴다. 공지에 상품 코드가 있거나, 앱 알림 하나에 상품 코드와 그 가게의 이름이 함께 있거나. 알림의 문구는 보지 않는다."""
         unit = [u for units in self.case.required for u in units][n]
         codes = re.findall(r"HM-[A-Z]{2}-\d{4}", self.case.text)
         if not unit.startswith("M") or not codes:
             return True
-        return all(c in " ".join(self.lines[n]) or re.search(re.escape(c) + r"[^\"{}]{0,30}" + multi.notices()[unit[:3]]["seller_name"], text) for c in codes)
+        shop, notes = multi.notices()[unit[:3]]["seller_name"], [words(m["content"]) for m in messages if m["role"] == "system"]
+        return all(c in " ".join(self.lines[n]) or any(c in note and shop in note for note in notes) for c in codes)
 
 
 def words(x) -> str:
