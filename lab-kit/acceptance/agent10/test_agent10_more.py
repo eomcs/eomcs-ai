@@ -92,6 +92,20 @@ def test_every_search_ends_for_one_reason(talk, why):
     assert stop_of(answer) == why and answer.status == "ok" and answer.text == DONE and len(seeks(answer)) <= 4
 
 
+def test_the_rest_of_the_list_is_dropped_when_nothing_new_comes(talk):
+    """한 번에 셋을 적었어도 검색마다 본다. 잇달아 둘이 비었으면 남은 하나는 찾지 않는다. 찾으면 나오는 말이라도 그렇다."""
+    answer = ask(talk, lacks(("공지", "없는말XYZ"), ("공지", "다른말ABC"), REST[0]), DONE)
+    assert [s["n"] for s in seeks(answer)] == [1, 2, 3] and stop_of(answer) == "새것 없음"
+
+
+def test_the_path_can_be_read(talk):
+    """새로 생긴 두 줄도 사람이 읽을 수 있다. agent.paths가 모르는 줄이라고 멈추지 않는다."""
+    from agent.paths import render
+    answer = ask(talk, lacks((*PASSWORD, "나누어 찾기")), ENOUGH, DONE)
+    text = render(answer.path)
+    assert "나누어 찾기" in text and "충분" in text and "answered" in text
+
+
 def test_a_failed_judge_does_not_break_the_answer(talk):
     answer = ask(talk, None, DONE)
     assert stop_of(answer) == "판정 못 함" and answer.text == DONE and not answer.cost_complete      # 부른 값을 모른다. 0이 아니다

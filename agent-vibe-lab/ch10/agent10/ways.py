@@ -8,6 +8,7 @@ route   agent-v9의 route. 물음이 둘 이상인 질문만 more로 간다
 uv run python -m agent10.ways --fake                    진짜 색인에서 찾고, 판정과 답은 정답지를 보는 가짜 모델이 한다. 키가 필요 없다
 uv run python -m agent10.ways --fake --judge hasty      모자란데 충분하다고 하는 판정. greedy는 충분한데 더 찾는 판정이다
 uv run python -m agent10.ways --fake --limit 2          찾는 횟수의 상한을 바꾼다. 1이면 처음 한 번뿐이다
+uv run python -m agent10.ways --fake --no-npx           Node.js가 없을 때. 공지 서버 대신 교재의 대역에서 읽는다(agent10/stand_in.py)
 uv run python -m agent10.ways                           진짜 모델로. 개발용 16개 × 네 방법 × 1번 = 답 64개
 uv run python -m agent10.ways --score evals/seek-runs/….jsonl      기록을 다시 읽는다. 모델을 부르지 않는다
 """
@@ -22,6 +23,7 @@ import config
 from agent import multi
 from agent09.stages import ROLES, judge as right_of
 from agent10.puppet import JUDGES, Puppet, words
+from agent10.stand_in import stand_in
 from rag.evidence import marks
 
 WAYS = {"v8": ("agent-v8", None), "once": ("agent-v9", "once"), "more": ("agent-v9", "more"), "route": ("agent-v9", "route")}
@@ -96,7 +98,7 @@ def report(path: Path) -> None:
     meta, answers = rows[0], [r | score(cases[r["case"]], r) for r in rows if r["type"] == "answer"]
     ways, share = [w for w in WAYS if any(a["way"] == w for a in answers)], lambda n, of: f"{n}/{of}"
     cell = lambda a: ("바름" if a["right"] else "**틀림**") + f" · 근거 {len({u for s in a['searches'] for u in s['need']})}/{len(units_of(cases[a['case']]))} · {len(a['searches'])}번"
-    print(f"기록 {meta['run_id']} · 판정 {meta['judge'] or '진짜 모델'} · 상한 {meta['limit'] or '-'}번 · 문항 {len(meta['cases'])}개 × {meta['repeats']}번\n\n| 문항 | " + " | ".join(ways) + " |\n|---|" + "---|" * len(ways))
+    print(f"기록 {meta['run_id']} · 판정 {meta['judge'] or '진짜 모델'} · 상한 {meta['limit'] or '-'}번 · 문항 {len(meta['cases'])}개 × {meta['repeats']}번{' · 공지 서버는 대역' if meta.get('no_npx') else ''}\n\n| 문항 | " + " | ".join(ways) + " |\n|---|" + "---|" * len(ways))
     for id in dict.fromkeys(a["case"] for a in answers):
         mine = [[a for a in answers if a["case"] == id and a["way"] == w] for w in ways]
         print(f"| {id} | " + " | ".join(cell(m[0]) if len(m) == 1 else f"바름 {sum(a['right'] for a in m)}/{len(m)} · 검색 {sum(len(a['searches']) for a in m) / len(m):.1f}번" for m in mine) + " |")
@@ -117,8 +119,9 @@ def report(path: Path) -> None:
     line("그만둔 까닭", lambda m: ", ".join(f"{k} {n}" for k, n in Counter(a["stop"] for a in m if a["stop"]).items()) or "-")
     if dead := Counter(a.get("detail") or "까닭을 모른다" for a in answers if a["status"] == "error"):
         print(f"\n⚠️ 답하지 못한 실행 {sum(dead.values())}/{len(answers)}건. 이 표를 점수로 읽지 않는다: " + "; ".join(f"{why} ({n}건)" for why, n in dead.items()))
-    if lost := sum(s["error"] == "internal" for a in answers for s in a["searches"][1:]):
-        print(f"\n⚠️ 찾다가 실패한 검색 {lost}번. 임베딩이 없는 검색어다. 방법의 점수로 읽지 않는다")
+    for kind, n in Counter(s["error"] for a in answers for s in a["searches"][1:] if s["error"]).items():
+        why = "임베딩이 없는 검색어다" if kind == "internal" else "공지 서버를 읽지 못했다. agent.pins로 까닭을 본다. Node.js가 없으면 --no-npx를 붙인다" if kind.startswith("mcp_") else "도구가 오류를 돌려주었다"
+        print(f"\n⚠️ 찾다가 실패한 검색 {n}번({kind}). {why}. 방법의 점수로 읽지 않는다")
 
 
 def main() -> None:
@@ -128,10 +131,18 @@ def main() -> None:
     parser.add_argument("--ways", nargs="+", choices=list(WAYS), default=list(WAYS))
     parser.add_argument("--limit", type=int, help="질문 하나에 찾는 횟수(config.SEEK_LIMIT). 1이면 처음 한 번뿐이다. agent-v9에만 듣는다")
     parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--no-npx", action="store_true", help="공지 서버 대신 교재의 대역에서 읽는다. --fake에서만 쓴다")
     parser.add_argument("--score", type=Path)
     args = parser.parse_args()
     if args.score:
         return report(args.score)
+    if args.no_npx and not args.fake:
+        parser.error("--no-npx는 --fake와 함께 쓴다. 진짜로 잴 때는 진짜 공지 서버에서 읽는다")
+    with stand_in(args.no_npx):
+        run(args)
+
+
+def run(args) -> None:
     from runner import git_state, new_run_id, now, write_line
     from targets import make_target
     if not any((config.NOTICES_DIR / "v1").rglob("M*.json")):
@@ -147,7 +158,7 @@ def main() -> None:
     for way in args.ways:
         config.NOTICES, config.SEEK = "v1", WAYS[way][1] or getattr(config, "SEEK", None)
         settings[way] = targets[WAYS[way][0]].settings()
-    write_line(path, {"type": "meta", "run_id": path.stem, "limit": config.SEEK_LIMIT, "judge": args.judge if args.fake else None, "settings": settings, "repeats": args.repeats, "cases": [c.id for c in cases], "started": now(), **git_state()})
+    write_line(path, {"type": "meta", "run_id": path.stem, "limit": config.SEEK_LIMIT, "judge": args.judge if args.fake else None, "no_npx": args.no_npx, "settings": settings, "repeats": args.repeats, "cases": [c.id for c in cases], "started": now(), **git_state()})
     for round_ in range(1, args.repeats + 1):
         for case in cases:                                        # 방법을 번갈아 묻는다
             for way in args.ways:

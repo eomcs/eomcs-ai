@@ -1,6 +1,7 @@
 """사람이 직접 찾는다(에이전트 10장, 교재 제공). 모델도 벡터도 쓰지 않는다. 문서는 키워드로, 공지는 search_notices로 찾는다.
 
 uv run python -m agent10.hand m01        문항의 질문을 보고, 충분하다고 느낄 때까지 찾는다. 끝나면 찾은 길이 표로 나온다
+uv run python -m agent10.hand m01 --no-npx      Node.js가 없을 때. 공지를 교재의 대역에서 읽는다
 
 9장의 공지 저장소가 있으면 공지도 찾는다. 문항의 사람(고객, 판매자)이 볼 수 있는 것만 나온다.
 """
@@ -11,6 +12,7 @@ from datetime import date
 import config
 from agent import multi
 from agent.notices import NoticeDesk
+from agent10.stand_in import stand_in
 from rag import index
 from rag.desk import Desk
 from rag.fakes import HashEmbedder
@@ -23,9 +25,15 @@ WHERE = {"1": ("문서", "search_docs"), "2": ("공지", "search_notices")}
 
 def main() -> None:
     cases = {c.id: c for c in multi.load() if not c.holdout}
-    if len(sys.argv) != 2 or sys.argv[1] not in cases:
+    names = [a for a in sys.argv[1:] if a != "--no-npx"]
+    if len(names) != 1 or names[0] not in cases:
         raise SystemExit(f"개발용 문항 하나를 적는다: {', '.join(cases)}")
-    case, words = cases[sys.argv[1]], HashEmbedder()
+    with stand_in("--no-npx" in sys.argv):
+        search(cases[names[0]])
+
+
+def search(case) -> None:
+    words = HashEmbedder()
     print("문서를 읽는 중…", flush=True)
     who = Session(case.user, date(2026, 12, 9), role=case.asker)
     desks = {"1": Desk(ScopedSearch("rag-v6", words, method="keyword", index=index.build("rag-v6", index.docs_for("rag-v6"), words)), POLICIES["current"]), "2": NoticeDesk("v1")}
