@@ -19,9 +19,11 @@ def memory(shop, who="C-1001", role="고객", today=TODAY):
     return Memory(session(who, role, today, shop))
 
 
-def test_there_are_three_kinds():
-    from agent.memory import KINDS
-    assert tuple(KINDS) == (SLOT, CONTACT, OPEN)
+@pytest.mark.parametrize("kind, value", [(SLOT, "오전"), (SLOT, "오후"), (CONTACT, "문자"), (CONTACT, "전화"), (CONTACT, "앱 알림"), (OPEN, "반품"), (OPEN, "주문 취소"), (OPEN, "수거 예약")])
+def test_there_are_three_kinds_and_eight_values(shop, kind, value):
+    mine, order = memory(shop), KNIT if kind == OPEN else ""
+    mine.remember(kind, value, talk="talk-1", order_id=order)
+    assert kinds(mine.all()) == [(kind, value, order)]
 
 
 def test_a_memory_tells_when_and_where_it_came_from(shop):

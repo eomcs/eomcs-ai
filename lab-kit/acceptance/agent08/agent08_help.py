@@ -44,8 +44,8 @@ def plain(record):
 def prompt_of(name):
     """시스템 프롬프트는 약속에 있는 함수에서 얻는다(25-2, 29-5). 평가 대상에 다른 메서드가 있다고 여기지 않는다."""
     import config
-    from agent import gates, memory
-    return (memory if name == "agent-v7" else gates).system(config.RAG_FIND)
+    from importlib import import_module
+    return import_module("agent.memory" if name == "agent-v7" else "agent.gates").system(config.RAG_FIND)
 
 
 class Talk:

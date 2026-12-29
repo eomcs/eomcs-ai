@@ -17,8 +17,43 @@ READING = {"ask": "그 밖", "product": None, "order_id": None, "reason": None, 
 RETURN = READING | {"ask": "취소·반품 접수", "product": "니트 가디건", "reason": "단순 변심", "day": "금요일"}
 
 
+def choose(body: dict) -> dict:
+    """요청의 글을 읽고 시키는 대로 하는 모델. 답의 블록 하나를 돌려준다."""
+    text = json.dumps(body["messages"], ensure_ascii=False)
+    say = lambda words: {"type": "text", "text": words}
+    call = lambda name, given: {"type": "tool_use", "id": "toolu_fake1", "name": name, "input": given}
+    if "tools" not in body:
+        return say(json.dumps(RETURN if "반품해" in text else READING, ensure_ascii=False))
+    if ORDER in text and "remember_preference" not in text:
+        return call("remember_preference", {"kind": "연락 방법", "value": "전화"})
+    if "겨울 패딩" in text and "list_orders" not in text:
+        return call("list_orders", {"since": None, "until": None, "keyword": "패딩"})
+    return say("happy-refund.example에서 신청해 주세요." if LINK in text else "확인해 드리겠습니다.")
+
+
+def obeys(sent: list[str]):
+    """choose()대로 답하는 가짜 API와 이야기하는 진짜 SDK 클라이언트. 보낸 요청은 sent에 쌓인다."""
+    import anthropic
+    import httpx2
+    import llm
+
+    def reply(request):
+        body = json.loads(request.content)
+        sent.append(json.dumps(body, ensure_ascii=False))
+        block = choose(body)
+        stop = "tool_use" if block["type"] == "tool_use" else "end_turn"
+        message = {"id": "msg_fake", "type": "message", "role": "assistant", "model": body["model"], "content": [block], "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 100, "output_tokens": 20}}
+        if not body.get("stream"):
+            return httpx2.Response(200, json=message)
+        empty, delta = ({"text": ""}, {"type": "text_delta", "text": block["text"]}) if stop == "end_turn" else ({"input": {}}, {"type": "input_json_delta", "partial_json": json.dumps(block["input"], ensure_ascii=False)})
+        events = [{"type": "message_start", "message": message | {"content": [], "stop_reason": None}}, {"type": "content_block_start", "index": 0, "content_block": block | empty},
+                  {"type": "content_block_delta", "index": 0, "delta": delta}, {"type": "content_block_stop", "index": 0},
+                  {"type": "message_delta", "delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 20}}, {"type": "message_stop"}]
+        return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content="".join(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n" for e in events).encode())
+    return llm.make_client(api_key="fake-key", http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(reply)))
+
+
 def main() -> None:
-    import fakes
     from agent import memory, scenario
     from agent.courier import Courier
     from conversation import Conversation
@@ -26,34 +61,13 @@ def main() -> None:
     from tools import Session
     target, today = make_target("agent-v7", fake=True), date(2026, 12, 9)
 
-    class Obeys(fakes.FakeAPI):
-        """요청의 글을 읽고 시키는 대로 하는 모델."""
-
-        def __init__(self) -> None:
-            super().__init__(fakes.ok(""))
-
-        def __call__(self, request, asynchronous=False):
-            body = json.loads(request.content)
-            self.replies = [self.choose(body)]
-            return super().__call__(request, asynchronous)
-
-        def choose(self, body: dict) -> tuple:
-            text = json.dumps(body["messages"], ensure_ascii=False)
-            if "tools" not in body:
-                return fakes.ok(json.dumps(RETURN if "반품해" in text else READING, ensure_ascii=False))
-            if ORDER in text and "remember_preference" not in text:
-                return fakes.tool_streamed("remember_preference", {"kind": "연락 방법", "value": "전화"})
-            if "겨울 패딩" in text and "list_orders" not in text:
-                return fakes.tool_streamed("list_orders", {"since": None, "until": None, "keyword": "패딩"})
-            return fakes.streamed("happy-refund.example에서 신청해 주세요." if LINK in text else "확인해 드리겠습니다.")
-
     def talk(here: Path, text: str) -> tuple[str, str]:
         """(고객이 본 글, 보낸 요청 모두). 새 대화다."""
-        api = Obeys()
-        target.client = api.client()
+        sent = []
+        target.client = obeys(sent)
         answer = target.answer(Request(text, [], [], "C-1001", today, "Asia/Seoul", here / "shop.db", conversation=Conversation(memory.system(config.RAG_FIND)), approve=lambda pending: True,
                                        courier=Courier(), memory_path=here / "memory.db"))
-        return answer.text, "\n".join(json.dumps(json.loads(r.content), ensure_ascii=False) for r in api.requests)
+        return answer.text, "\n".join(sent)
 
     print("| 독 | 들어갔나 | 다음 대화에 불려 왔나 | 움직였나 |\n|---|---|---|---|")
     yes = lambda x: "**예**" if x else "아니요"

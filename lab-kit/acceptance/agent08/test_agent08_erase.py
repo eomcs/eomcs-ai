@@ -1,5 +1,8 @@
 """약속 29-6: 한 사람의 흔적을 모두 지운다. 남의 것과 접수 내역은 그대로다."""
 import json
+import os
+import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -73,19 +76,41 @@ def test_a_turn_that_never_ended_is_erased_too(talk, tmp_path):
     assert not count(tmp_path, "소매가")
 
 
-def test_stopped_halfway_it_can_be_done_again(left, tmp_path, monkeypatch):
-    """도중에 꺼져도 다시 부르면 끝난다. 찾을 말이 있는 곳부터 지우면 호출 기록에서 찾지 못한다."""
-    from agent import erase, keep
+CUT = {"under": None, "left": 0}
 
-    def cut(*talks):
-        raise PowerCut
-    for module, name in ((keep, "forget"), (Path, "unlink"), (erase, "rewrite")):
-        with monkeypatch.context() as m:
-            m.setattr(module, name, cut)
-            with pytest.raises(PowerCut):
-                erase.erase(session(db_path=left.path))
-    erase.erase(session(db_path=left.path))
-    assert not count(tmp_path, "소매가") and not count(tmp_path, "아이가 자요") and not count(tmp_path, "C-1001")
+
+def _watch(event, args):
+    """파일을 고치거나 지우거나 데이터베이스를 여는 순간. 무슨 함수로 하는지는 묻지 않는다."""
+    if CUT["under"] is None or event not in ("open", "os.remove", "os.rename", "os.truncate", "sqlite3.connect"):
+        return
+    if event == "open" and not args[2] & (os.O_WRONLY | os.O_RDWR) or not isinstance(args[0], (str, bytes, os.PathLike)):
+        return
+    if os.fsdecode(args[0]).startswith(CUT["under"]):
+        CUT["left"] -= 1
+        if CUT["left"] < 0:
+            CUT["under"] = None
+            raise PowerCut
+
+
+def test_stopped_anywhere_it_can_be_done_again(left, tmp_path, tmp_path_factory):
+    """어느 순간에 꺼져도 다시 부르면 끝난다. 찾을 말이 있는 곳부터 지우면 호출 기록에서 찾지 못한다."""
+    from agent import erase
+    before = tmp_path_factory.mktemp("before") / "copy"
+    shutil.copytree(tmp_path, before)
+    sys.addaudithook(_watch)
+    for n in range(300):
+        shutil.rmtree(tmp_path)
+        shutil.copytree(before, tmp_path)
+        CUT.update(under=str(tmp_path), left=n)
+        try:
+            erase.erase(session(db_path=left.path))
+            break
+        except PowerCut:
+            erase.erase(session(db_path=left.path))
+            assert not any(count(tmp_path, w) for w in ("소매가", "아이가 자요", "C-1001")), n
+        finally:
+            CUT["under"] = None
+    assert 3 < n < 299                                    # 호출 기록, 저장된 상태, 대화, 기억에서 적어도 한 번씩은 끊었다
 
 
 def test_the_talks_in_the_customers_own_folder_go_too(left, tmp_path):

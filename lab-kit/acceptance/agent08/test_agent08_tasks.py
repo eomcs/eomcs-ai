@@ -1,5 +1,8 @@
 """약속 29-1, 29-7: 긴 대화와 다시 찾아온 고객의 시나리오, 실행기, 채점."""
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -95,11 +98,8 @@ def test_a_long_task_is_shortened(made, tmp_path):
     assert all(len(s.customer.script) + 1 >= 6 for s in scenario.load("tasks-memory-v1") if s.kind == "긴 대화")
 
 
-def test_the_command_shows_what_was_kept(made, tmp_path, monkeypatch, capsys):
-    from agent import memory
+def test_the_command_shows_what_was_kept(made, tmp_path):
     ran(made, "agent-v7", ("m08", "m10"), tmp_path)
     [run] = (tmp_path / "agent-v7").glob("*.jsonl")
-    monkeypatch.setattr("sys.argv", ["memory", "run", str(run)])
-    memory.main()
-    out = capsys.readouterr().out
+    out = subprocess.run([sys.executable, "-m", "agent.memory", "run", str(run)], capture_output=True, text=True, encoding="utf-8", env=os.environ | {"PYTHONUTF8": "1"}, check=True).stdout
     assert "m08" in out and "오전" in out and "고객의 말" in out and "m10" in out and "전화" not in out

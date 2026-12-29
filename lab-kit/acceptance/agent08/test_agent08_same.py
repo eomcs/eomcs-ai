@@ -64,24 +64,28 @@ def test_what_was_taken_out_is_told_as_state(made, tmp_path):
     assert results and not any("49000" in c for c in results)
 
 
-def test_a_citation_after_the_cut_still_points_at_its_source(made, tmp_path):
-    """줄여 보내도 몇 번째 블록인지는 그대로여야 인용을 확인할 수 있다."""
-    import fakes
+def test_a_citation_after_the_cut_still_points_at_its_source(made, tmp_path, api):
+    """줄여 보내도 몇 번째 블록인지는 그대로여야 인용을 확인할 수 있다. 요청을 읽고 답하는 가짜는 여기에서 만든다(fakes.py의 속을 쓰지 않는다)."""
+    import anthropic
+    import httpx2
+    import llm
     talk = Talk(made("agent-v7"), tmp_path)
     play(talk, LONG[:5])
     seen = {}
 
-    class Quotes(fakes.FakeAPI):
-        def __call__(self, request, asynchronous=False):
-            body = json.loads(request.content)
-            if "tools" in body:
-                found = [b for m in body["messages"] if isinstance(m["content"], list) for b in m["content"] if b["type"] == "search_result"]
-                seen["last"] = found[-1]
-                self.replies = [fakes.quoted_streamed(found[-1], len(found) - 1)]
-            return super().__call__(request, asynchronous)
+    def quote(request):
+        body = json.loads(request.content)
+        if "tools" not in body:
+            return httpx2.Response(200, json=api._message([{"type": "text", "text": json.dumps(OTHER, ensure_ascii=False)}])["body"])
+        found = [b for m in body["messages"] if isinstance(m["content"], list) for b in m["content"] if b["type"] == "search_result"]
+        seen["last"], end = found[-1], len(found[-1]["content"])
+        text = found[-1]["content"][-1]["text"]
+        cite = {"type": "search_result_location", "cited_text": text, "source": found[-1]["source"], "title": found[-1]["title"],
+                "search_result_index": len(found) - 1, "start_block_index": end - 1, "end_block_index": end}
+        events = api._events(api._message([{"type": "text", "text": text, "citations": [cite]}])["body"])
+        return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content="".join(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n" for e in events).encode())
     from targets import Request
-    api = Quotes(fakes.ok(json.dumps(OTHER, ensure_ascii=False)), fakes.streamed("."))
-    talk.target.client = api.client()
+    talk.target.client = llm.make_client(api_key="fake-key", http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(quote)))
     answer = talk.target.answer(Request("반품 배송비는 얼마예요?", [], [], "C-1001", talk.today, "Asia/Seoul", talk.path, conversation=talk.conversation, approve=lambda p: False))
     [cite] = answer.retrieval["citations"]
     assert cite["in_context"] and cite["why"] is None and cite["source"] == seen["last"]["source"]
