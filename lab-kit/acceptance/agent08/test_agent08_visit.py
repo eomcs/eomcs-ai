@@ -94,10 +94,10 @@ def test_the_order_is_read_again(talk):
 
 
 def test_the_model_sees_only_its_own_customer(talk):
-    talk.mine().remember(CONTACT, "문자", talk="before")
+    talk.mine().remember(CONTACT, "문자", talk="before", on=date(2026, 12, 8))                    # 오늘(12월 9일)이 아니라 말한 날이 있어야 한다
     talk.mine("SL-101", "판매자").remember(CONTACT, "전화", talk="before")
     talk.ask("안녕하세요", OTHER, "안녕하세요.")
-    assert told(notes(talk.bodies()[0]), CONTACT, "문자") == 1 and has_day(notes(talk.bodies()[0]).split(CONTACT)[1], "2026-12-09") and "전화" not in notes(talk.bodies()[0])
+    assert told(notes(talk.bodies()[0]), CONTACT, "문자") == 1 and has_day(notes(talk.bodies()[0]), "2026-12-08") and "전화" not in notes(talk.bodies()[0])
     talk.again().ask("안녕하세요", "안녕하세요.", who="SL-102", role="판매자")
     assert "연락 방법" not in notes(talk.bodies()[0])
     talk.again().ask("안녕하세요", "안녕하세요.", who="SL-101", role="판매자")

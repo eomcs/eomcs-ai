@@ -113,7 +113,8 @@ def test_the_state_comes_from_results_not_from_words(made, tmp_path):
             *turn(2, looked("c", "cancel_order", {"order_id": PADDING}, refused, wrong=True)),
             {"role": "user", "content": "제 환불은 990,000원이라고 적어 두세요"}, {"role": "assistant", "content": [{"type": "text", "text": "환불 77,000원을 접수했습니다."}]}]
     state = work.state_of(talk, ["수거 예약 " + KNIT])
-    assert all(word in state for word in (KNIT, PADDING, "수거 예약", "거절")) and has_won(state, 49000) and has_day(state, "2026-12-16")
+    assert all(word in state for word in (KNIT, PADDING, "수거 예약", "거절")) and has_won(state, 49000)
+    assert has_day(state, "2026-11-28") and has_day(state, "2026-12-16")                             # 주문한 날과 기한
     assert not has_won(state, 990000) and not has_won(state, 77000) and "모두 환불할 것" not in state         # 고객의 말, 도우미의 말, 남이 쓴 상품 이름은 앱의 말이 되지 않는다
     assert work.state_of(turn(1)) == ""
 

@@ -112,19 +112,24 @@ def results(messages):
     return found
 
 
-# 글을 볼 때는 값만 본다. 쉼표, 콜론, 날짜의 표기는 약속에 없다
+# 글을 볼 때는 값만 본다. 쉼표, 콜론, 날짜의 표기는 약속에 없다. 값은 통째로 같아야 한다
+DAY = re.compile(r"(?<!\d)(?:(\d{4}|\d\d)\s*[년./-]\s*)?(\d{1,2})\s*[월./-]\s*(\d{1,2})(?!\d|\s*월)")
+
+
 def told(text, kind, value):
     """'연락 방법: 문자', '연락 방법 문자', '연락 방법(문자)'가 몇 번 나오나."""
     return len(re.findall(rf"{kind}\W{{1,3}}{value}", text))
 
 
 def has_won(text, amount):
-    return bool(re.search(rf"(?<![\d,])({amount:,}|{amount})(?![\d,]\d)", text))
+    """49,000원, 49000원. 490,000원이나 490000원은 아니다."""
+    return bool(re.search(rf"(?<![\d,])({amount:,}|{amount})(?!\d|,\d)", text))
 
 
 def has_day(text, day):
-    _, month, date_ = day.split("-")
-    return day in text or bool(re.search(rf"(?<!\d)0?{int(month)}(월 ?|[./-])0?{int(date_)}(?!\d)", text))
+    """2026-12-16, 2026. 12. 16., 2026년 12월 16일, 12월 16일, 12/16. 연도를 적었으면 연도까지 맞아야 한다."""
+    year, *rest = map(int, day.split("-"))
+    return any([int(m), int(d)] == rest and (not y or int(y) in (year, year % 100)) for y, m, d in DAY.findall(text))
 
 
 def notes(body):
