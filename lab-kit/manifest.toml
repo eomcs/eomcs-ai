@@ -293,3 +293,18 @@ sha256 = "a0beea1d43b935e35d75cf0b1202762a340dff3e270b7c11a204796cddfcc5af"
 since = "agent07"
 file = "evals/tasks-v2.jsonl"
 sha256 = "f3da6e21ce692137716b000855303679021b095148de4f51dd5f05586ab27490"
+
+[[fingerprint]]
+since = "agent08"
+file = "evals/tasks-memory-v1.jsonl"
+sha256 = "6f799f363fa695e01b9cb00376ee533ec8e7244bbcdde3568233226937f319fb"
+
+[[fingerprint]]
+since = "agent08"
+file = "data/agent/fake-plays-memory.jsonl"
+sha256 = "7647d5fc96cad26c08a38098f4af40a00afebd1bf6eae68518cb73e48352b1ea"
+
+[[fingerprint]]
+since = "agent08"
+file = "data/agent/long-talk.jsonl"
+sha256 = "eff38f49fa54c299203dff37e55db3c754285f0f9344eabc1a31860a8144bcee"

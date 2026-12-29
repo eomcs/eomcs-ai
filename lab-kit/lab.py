@@ -30,7 +30,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True  # 교재 폴더에 __pycache__를 만들지 않는다
 KIT = Path(__file__).resolve().parent
 ACCEPTANCE, GUARD, CONTRACTS = KIT / "acceptance", KIT / "guard", KIT / "contracts.md"
-PYTEST_SECONDS = 600
+PYTEST_SECONDS = 1800  # 끝나지 않는 테스트를 끊는다. 인수 테스트는 장마다 쌓여 에이전트 8장에서 10분을 넘는다
 # 키처럼 보이는 글자. 진짜 키는 접두어 뒤가 길다. 테스트에 쓰는 짧은 가짜 키는 걸리지 않는다
 KEY_PATTERN = re.compile(rb"sk-(?:ant|proj|svcacct|or)-[A-Za-z0-9_\-]{20,}|sk-[A-Za-z0-9]{40,}")
 KEY_NAMES = re.compile(r"(_API_KEY|_AUTH_TOKEN|_SECRET|_SECRET_KEY|_ACCESS_KEY_ID|_ACCESS_TOKEN)$|^ANTHROPIC_|^OPENAI_")
