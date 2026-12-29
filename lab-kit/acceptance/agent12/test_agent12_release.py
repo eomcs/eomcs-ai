@@ -4,6 +4,14 @@ import json
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def decision(monkeypatch, tmp_path):
+    """결정 파일의 자리. 문을 만드는 절에서 생기는 설정이라 비교표와 원인표의 테스트는 이것을 보지 않는다."""
+    import config
+    monkeypatch.setattr(config, "FINAL_PATH", tmp_path / "final.json")
+    monkeypatch.setattr(config, "OPENED_PATH", tmp_path / "opened.jsonl")
+
+
 @pytest.fixture
 def three(desk):
     """개발용은 A가, 확인용은 B가 앞선다. 기준은 C다."""
@@ -125,3 +133,22 @@ def test_tally_uses_the_same_door(three, repo, decide, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["agent.tally", three["A"], "--holdout"])
     tally.main()
     assert "4/6" in capsys.readouterr().out
+
+
+def test_the_commands(three, repo, decide, monkeypatch, capsys, tmp_path):
+    from agent import release
+    from agent.tally import read
+
+    def command(*args):
+        monkeypatch.setattr("sys.argv", ["agent.release", *args])
+        release.main()
+        return capsys.readouterr().out
+    repo()
+    assert command("--sign", three["A"]).strip() == release.sign(read(three["A"])[0])      # 고르기 전에도 지문은 얻는다
+    decide()
+    with pytest.raises(SystemExit) as e:
+        command("--open")
+    assert e.value.code
+    repo()
+    assert "4/6" not in command() and not (tmp_path / "opened.jsonl").exists()
+    assert "4/6" in command("--open") and (tmp_path / "opened.jsonl").exists()

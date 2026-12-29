@@ -1,119 +1,144 @@
-# 11장 「멀티 에이전트」 재검토
+# 12장 「도구·단계 추가 전후 비교」 검토
 
 > 처리 결과는 [문서 끝](#처리-결과)에 있다.
 
-[지난 검토 7건의 처리 결과](https://github.com/eomcs/eomcs-ai/blob/cca5a291fc5922f520a5aba27fbadee7e018ff97/agent-vibe-lab/review.md#처리-결과)를 확인했다. 수정된 참조 구현에서 11장 인수 테스트 33개와 자체 테스트 12개, 팀 테스트 15개가 통과했다. 넘겨주기만 등록했을 때도 10개가 통과하고 5개를 건너뛰었다.
+**먼저 고칠 곳은 3-5절이다.** 9-2절에서 추가하는 설정 두 줄이 없으면 3절과 5절의 인수 테스트 35개가 모두 시작 전에 멈춘다.
 
-추가로 **비교 테스트가 기본 호출 한도에 걸리는 경우 1건**과 **약속을 지킨 구현도 테스트가 실패로 판정하는 경우 3건**을 재현했다. 아래 수정안은 모두 임시 사본에서 확인했다.
+교재에 적힌 완성본(`e2847ac`)의 임시 사본에서는 12장 인수 테스트 45개, 자체 테스트 5개, 2장·11장 인수 테스트 89개가 모두 통과했다. 아래는 11장 완료 상태에서 순서대로 진행했을 때와 학습자의 구현이 참조 구현과 다를 때를 나누어 재현한 결과다. 유료 API는 호출하지 않았고, `live run`은 실행 전 검사까지만 확인했다.
 
-## 1. 8-3절의 비교 테스트는 문의 12건으로도 호출 한도 30회를 넘는다
+## 교재 순서대로 진행할 때
 
-[8-3절 마지막 줄](ch11.md#L1119)대로 `Mailroom`을 써서 같은 테스트 안에서 12건을 즉시 처리하고 배치로도 처리했다. 참조 구현의 비교 테스트에서 호출 한도를 올리는 줄만 빼면 `inbox.submit()`에서 다음 오류가 난다.
+### 1. 3-5절과 5-5절에서 아직 만들지 않은 설정을 요구한다
 
-```text
-llm.CallLimitError: 이번 실행의 호출 한도 30번을 다 썼다
-```
-
-즉시 처리에 24회를 쓴 뒤 배치에서도 분류 12건과 초안 12건을 각각 센다. 합계는 48회다. [8-4절](ch11.md#L1144)의 명령은 각각 새 프로세스에서 돌기 때문에 이 문제를 발견하기 어렵다. [11-2절](ch11.md#L1367)처럼 인수 테스트와 함께 실행하면 앞선 호출도 누적돼 자체 테스트의 첫 단계부터 실패했다.
-
-**수정 제안** — 8-3절 요청문에 다음 한 줄을 더한다. [13절의 오류 안내](ch11.md#L1534)에도 테스트에서 발생한 경우를 구분해 적는다.
-
-> 두 방식을 비교하는 가짜 테스트 안에서만 `monkeypatch.setattr(config, "MAX_CALLS_PER_RUN", 5000)`을 써. 가짜 호출도 한도에 들어가. `config.py`의 기본값은 그대로 둬.
-
-## 2. 4-5절에서 감독자 보고를 기본 JSON 형식으로 보내면 보고를 찾지 못한다
-
-[4-3절의 보고](ch11.md#L565)를 `json.dumps(report)`로 보내면 팀 테스트 15개 중 [감독자가 실제로 된 일을 확인하는 테스트](ch11/agent11/test_team.py#L128)만 `StopIteration`으로 실패했다. 기본 직렬화에서는 한글이 `\uXXXX`로 표기된다. 테스트는 JSON을 풀기 전에 원문에서 `"된 일"`을 찾으므로 보고를 건너뛴다.
-
-**수정 제안** — 128행에서 도구 결과를 먼저 JSON으로 풀고 키를 찾는다. 기존 129행의 검증은 그대로 둔다. 이 변경으로 15개가 모두 통과했다.
-
-```python
-results = (
-    json.loads(b["content"])
-    for m in talk.sent()[-1]["messages"]
-    if m["role"] == "user" and isinstance(m["content"], list)
-    for b in m["content"] if b.get("type") == "tool_result"
-)
-report = next(r for r in results if isinstance(r, dict) and "된 일" in r)
-```
-
-## 3. 8-4절에서 명령마다 클라이언트를 닫으면 다음 명령이 닫힌 객체를 받는다
-
-`submit`과 `next`가 각각 `with llm.make_client() as client:`로 클라이언트를 열고 닫게 했다. [명령줄 테스트](../lab-kit/acceptance/agent11/test_agent11_batch.py#L96)는 두 명령에 같은 객체를 돌려준다. `submit`이 닫은 객체로 첫 `next`를 실행하면서 아래 오류가 났다. 나머지 32개는 통과했다.
+[3-5절](ch12.md#L609)의 비교 테스트 25개와 [5-5절](ch12.md#L1003)의 원인표 테스트 10개가 같은 오류로 멈췄다.
 
 ```text
-RuntimeError: Cannot send a request, as the client has been closed.
+AttributeError: module 'config' has no attribute 'FINAL_PATH'
 ```
 
-**수정 제안** — 배치 기록을 가진 `room`은 유지하고, 명령마다 클라이언트를 새로 만든다. 96~98행을 아래 함수로 바꾸고 이 테스트의 `command(monkeypatch, capsys, ...)`를 `cli(...)`로 바꾸면 33개가 통과한다.
+[공통 테스트 준비 코드](../lab-kit/acceptance/agent12/conftest.py#L18)가 모든 테스트에서 `FINAL_PATH`와 `OPENED_PATH`를 임시 경로로 바꾼다. 두 설정을 만들라는 지시는 [9-2절](ch12.md#L1316)에 처음 나온다.
+
+**수정 제안** — [3-1절 요청문](ch12.md#L411)에서 아래 두 줄을 먼저 추가하게 하고, [3-5절의 커밋](ch12.md#L610)에 `config.py`도 포함한다. 이렇게 하니 인수 테스트 35개와 자체 테스트 5개가 모두 통과했다.
 
 ```python
-def cli(*args):
-    one, many = room.api.client(), room.api.async_client()
-    with monkeypatch.context() as patch:
-        for name, made in {"get_client": one, "make_client": one, "make_async_client": many}.items():
-            patch.setattr(llm, name, lambda made=made, **_: made)
-        return command(patch, capsys, *args)
+FINAL_PATH = HERE / os.getenv("LAB_FINAL", "evals/final-agent12.json")
+OPENED_PATH = FINAL_PATH.with_suffix(".opened.jsonl")
 ```
 
-## 4. 9-3절에서 문의를 JSON으로 보내면 화면 테스트의 불만 분류가 사라진다
+### 2. 3-4절에서 다섯째 실험을 고치면 3-5절의 거절 테스트가 실패한다
 
-분류 요청의 본문만 `json.dumps({"문의": letter.text}, ensure_ascii=False)`로 바꿨다. [화면 테스트의 c1](../lab-kit/acceptance/agent11/test_agent11_page.py#L9)에는 `onerror="alert(2)"`가 들어 있다. JSON 안에서는 큰따옴표 앞에 역슬래시가 붙어 [가짜 서버](../lab-kit/acceptance/agent11/agent11_help.py#L41)가 원문과 일치하는 문의를 찾지 못한다. 그 결과 분류가 실패해 [화면에서 불만 표시를 확인하는 줄](../lab-kit/acceptance/agent11/test_agent11_page.py#L23)에서만 실패했다.
+[3-4절](ch12.md#L589)대로 `changes`를 `["model", "output_config.effort"]`로 넓히자 비교표가 정상적으로 나왔다. 그런데 [3-5절](ch12.md#L606)의 자체 테스트 중 `test_model_and_effort_moved_together`는 같은 파일에서 여전히 `output_config.effort`가 거절 사유로 나오기를 기대해 실패했다. 나머지 4개는 통과했다.
 
-**수정 제안** — `Room.made()`에서 원문과 JSON 문자열로 변환한 글을 함께 확인한다. 화면 코드는 그대로 두고 33개가 통과했다.
+**수정 제안** — 모델만 바꾸기로 한 상황을 테스트 안에서 만든다. 아래처럼 `changes`만 덮어쓰면 학습자가 고친 실험 파일을 유지하면서 자체 테스트 5개가 모두 통과한다.
 
 ```python
-id = next(
-    id for said, id in self.words.items()
-    if said in text or json.dumps(said, ensure_ascii=False)[1:-1] in text
-)
+def test_model_and_effort_moved_together():
+    experiment = plan("모델") | {"changes": ["model"]}
+    assert "output_config.effort" in " ".join(compare.compare(experiment).refused)
 ```
 
-검증에는 Python 3.12와 가짜 모델을 사용했다. 유료 API 호출과 전 과정의 `check agent11`은 실행하지 않았다.
+### 3. 선택 실습에서 작성 중인 파일 때문에 `live run`이 멈춘다
+
+[확인 도구](../lab-kit/lab.py#L375)는 작업 폴더에 커밋하지 않은 파일이 하나라도 있으면 호출 전에 종료한다. 아래 세 파일을 각각 하나씩 남겨 두어 같은 메시지를 확인했다.
+
+```text
+멈춤 — 작업 폴더에 커밋하지 않은 변경이 있다. 진짜 호출은 커밋한 코드로만 한다
+```
+
+| 멈추는 명령 | 남는 파일 | 순서 수정 |
+|---|---|---|
+| [4-4절의 첫 `task_run`](ch12.md#L798) | 방금 만든 `evals/experiments-agent12.json` | [절 끝의 커밋](ch12.md#L808)을 첫 실행 앞으로 옮긴다. 새 기록을 반영한 뒤 변경분을 다시 커밋한다. |
+| [9-5절 ②의 `task_run`](ch12.md#L1423) | [8-3절](ch12.md#L1263)에서 수정한 `evals/HANDOFF.md` | ①에서 중간 결정 파일과 함께 커밋한다. |
+| [9-5절의 `agent12.notices`](ch12.md#L1453) | [④에서 합계를 옮긴](ch12.md#L1446) `evals/report-agent12.md` | 보고서에 합계를 옮긴 뒤 [④의 커밋](ch12.md#L1443)을 한다. |
+
+## 인수 테스트를 통과한 학습자 구현에서도 생기는 오류
+
+아래는 참조 구현에서 약속에 정해지지 않은 부분만 바꾸어 확인했다. 해당 구현에서만 발생한다.
+
+### 4. 시나리오 지문을 만드는 방식이 다르면 연습 기록 아홉 개를 채점할 수 없다
+
+[2장 약속](../lab-kit/contracts.md#L2316)은 지문에서 뺄 항목을 정한다. 같은 항목을 빼고 JSON 키를 정렬해 지문을 만든 구현도 2장·12장 인수 테스트를 통과했다. 그러나 [3-4절](ch12.md#L523)의 비교 다섯 개가 모두 거절됐고, [4-1절](ch12.md#L637)의 경로 조회와 [4-2절](ch12.md#L672)의 구간 계산도 멈췄다.
+
+```text
+기록한 뒤 t12이 바뀌었다. 지금 시나리오로 채점할 수 없다
+공통 시나리오가 0개다. 열 개가 안 되면 구간을 말하지 않는다
+```
+
+**수정 제안** — 0절에 아래 확인 명령을 넣는다. [연습 기록의 첫 개발용 시나리오](ch12/agent12/runs/20261216-101532-b3f7-agent-v3.jsonl#L2)와 같은 `1a351ea0cedc`가 나와야 한다. 다르면 교재가 제공하는 12장 시작 저장소에서 연습 기록을 다루도록 안내한다. 기존 기록의 지문을 덮어쓰거나 지문 검사를 끄지 않는다.
+
+```bash
+uv run python -c "from agent.scenario import load; print(next(s for s in load('tasks-v1') if s.id == 't01').fingerprint())"
+```
+
+### 5. 1-3절과 4-2절의 제공 코드가 2장 구현에만 있는 이름을 사용한다
+
+[2장 약속](../lab-kit/contracts.md#L2386)을 유지하고 내부 이름 `split`과 `costs`를 바꿔도 2장 인수 테스트 56개가 통과했다. 이때 [draw.py](ch12/agent12/draw.py#L20)와 [wobble.py](ch12/agent12/wobble.py#L24)는 `AttributeError`로 멈췄다. `tally.split` 호출을 고친 뒤에도 `wobble.py`에서 `'Case' object has no attribute 'costs'`가 발생했다.
+
+**수정 제안** — 두 파일에서 개발용은 `[s for s in scenario.load(meta["scenarios"]) if not s.holdout]`으로 고른다. `wobble.py`는 [5장의 비교 도구](ch05/agent05/compare.py#L18)가 반환하는 `hashes`와 `runs`로 공통 시나리오와 성공률을 구하고, 비용은 `tally.read()`가 반환한 유효한 시도에서 구한다. 이 방식으로 24개 시나리오, 성공률 차이 −5.6%p, 평균 비용 비율 0.91배를 재현했다.
+
+### 6. 요청문과 약속만 구현하면 뒤에서 쓸 명령이나 함수가 빠질 수 있다
+
+[33-2와 33-3](../lab-kit/contracts.md#L3221)에 적힌 기능을 유지하고 아래 두 옵션을 빼도 12장 인수 테스트 45개가 통과했다. [3-4절](ch12.md#L483)과 [5-3절](ch12.md#L901)에서는 각각 `unrecognized arguments: --list`와 `unrecognized arguments: --set … --why … --by …`로 종료됐다. 함수 이름을 다르게 구현했을 때의 오류도 함께 확인했다.
+
+| 요청문 | 추가할 내용 | 빠졌을 때 |
+|---|---|---|
+| [3-1절](ch12.md#L411) | `agent.compare --list <폴더>`로 조건이 같은 기록끼리 묶어 보여 줘. | 3-4절에서 목록을 열 수 없다. |
+| [5-2절](ch12.md#L860) | `agent.causes <기록> --set <ID> <회차> <원인> --why <까닭> --by <이름>`을 지원해. `first_wrong`이 없으면 기존 `trace.render`에서 첫 문제를 찾는 방식을 확인해. | 원인 저장 명령이 거절된다. [2장 약속](../lab-kit/contracts.md#L2401)에 없는 `first_wrong`을 그대로 가져오면 `ImportError`가 난다. |
+| [9-2절](ch12.md#L1310) | `release.choice()`는 커밋된 최종 결정을 검사하고 `.final`, `.base`에 각각 결정 파일의 사전을 담은 객체를 반환해. | [9-5절의 notices.py](ch12/agent12/notices.py#L21)가 모델 호출 전에 `AttributeError`로 멈춘다. |
+
+### 7. 9-3절의 결정 파일에 적힌 설정 지문은 학습자의 `--sign` 결과와 다를 수 있다
+
+[33-4](../lab-kit/contracts.md#L3236)는 설정 지문을 만드는 JSON 표기 방식을 정하지 않는다. 한글을 이스케이프하는 구현도 인수 테스트를 통과했지만 [연습 파일](ch12/agent12/final-try.json#L3)의 `stage`만 바꿔 커밋하면 `--open`이 `최종으로 커밋한 것과 기록이 다르다`로 종료됐다.
+
+**수정 제안** — [9-3절](ch12.md#L1346)에서 `stage`가 아직 `중간`일 때 아래 두 값을 확인한다. 연습 파일의 `final.conditions`와 `base.conditions`에 각각 자신의 출력값을 넣고, 이후 표의 순서대로 진행한다. 이 변경으로 최종 12/18, 기준 10/18을 확인했다. 이 절차는 지어낸 연습 파일에만 적용한다.
+
+```bash
+uv run python -m agent.release --sign agent12/runs/20261216-101532-b3f7-agent-v3.jsonl
+uv run python -m agent.release --sign agent12/runs/20261215-091004-a2d1-agent-v2.jsonl
+```
 
 ## 처리 결과
 
-의견 네 건을 모두 재현하고 반영했다. 위 검토 의견은 그대로 두었다. 위 의견의 줄 번호는 고치기 전 판(`cca5a29`)의 것이고, 아래 링크는 고친 판의 것이다.
+의견 일곱 건을 모두 확인하고 반영했다. 3번은 확인 도구의 코드와 본문의 커밋 순서로 확인했고, 나머지는 사본에서 재현했다. 위 검토 의견은 그대로 두었다. 위 의견의 줄 번호는 고치기 전 판(`6fe4d90`)의 것이고, 아래 링크는 고친 판의 것이다.
 
-2번과 4번은 원인이 같다. 테스트가 **보낸 글을 풀지 않고 글자 그대로** 견주었다. 이 원인으로 틀리는 곳을 더 찾아보니, 맞는 구현을 떨어뜨리는 것보다 나쁜 것이 있었다. **다른 고객의 글이 섞이는 결함을 놓쳤다.**
-
-| 의견 | 재현 | 처리 |
+| 의견 | 확인한 것 | 처리 |
 |---|---|---|
-| 1. 비교 테스트가 호출 한도에 걸린다 | 한도를 올리는 줄을 빼면 단독으로 돌려도 멈춘다. 인수 테스트와 함께 돌리면 Mailroom을 쓰는 내 테스트 둘이 모두 멈춘다 | [8-3절](ch11.md#8-3-맡기기-)의 요청문에 한 줄을 더하고 까닭을 적었다. [13절](ch11.md#13-문제가-생겼을-때)은 명령에서 난 것과 테스트에서 난 것을 나누었다 |
-| 2. 감독자 보고를 `\uXXXX`로 보낸다 | 팀 테스트 15개 가운데 하나가 `StopIteration`이다 | [`test_team.py`](ch11/agent11/test_team.py)가 제안대로 JSON을 먼저 풀고 키를 찾는다 |
-| 3. 명령마다 클라이언트를 닫는다 | `with llm.make_client()`를 쓴 구현이 `test_the_commands`에서 떨어진다 | [`test_agent11_batch.py`](../lab-kit/acceptance/agent11/test_agent11_batch.py)가 제안대로 명령마다 새 클라이언트를 준다. 맡긴 배치는 `room`에 남는다 |
-| 4. 문의를 JSON으로 보낸다 | `test_the_page` 하나가 떨어진다 | [`agent11_help.py`](../lab-kit/acceptance/agent11/agent11_help.py)에 감싼 글을 푸는 `plain()`을 두고, 보낸 글을 보는 곳은 모두 이것을 지난다 |
-
-### 더 찾은 것
-
-구현을 열한 가지로 바꾸어 돌려 보았다. 표의 수는 실패한 테스트다.
-
-| 바꾼 구현 | 맞는 구현인가 | 고치기 전 | 고친 뒤 |
-|---|---|---|---|
-| 문의를 `json.dumps()`의 기본값(`\uXXXX`)으로 보낸다 | 맞다 | 인수 21개. `agent11.mail`도 멈춘다 | 0 |
-| 문의를 `html.escape()`로 바꾸어 보낸다 | 맞다 | 인수 1개 | 0 |
-| 작업 명세(`brief`)를 `\uXXXX`로 적는다 | 맞다 | 팀 1개. `agent11.lost`가 0이어야 할 `brief`에서 7개가 빠졌다고 센다 | 0. 빠진 것도 0이다 |
-| **다른 고객의 상품 이름을 `\uXXXX`로 흘린다** | **결함** | **0. 33개가 모두 통과한다** | **인수 2개** |
-
-나머지 일곱은 의견 2~4의 구현 셋, 확인한 것을 `\uXXXX`로 적은 것, 화면을 JSON으로 그린 것, 고객 ID까지 흘린 결함, 화면에서 고객의 글을 뺀 결함이다. 화면의 둘은 고친 뒤에만 돌렸다. 고친 뒤에 맞는 구현은 모두 통과하고 결함은 셋 다 떨어진다.
-
-- 교재 도구의 [`mail.py`](ch11/agent11/mail.py), [`lost.py`](ch11/agent11/lost.py), `test_team.py`도 같은 `plain()`을 쓴다. [`agent11/__init__.py`](ch11/agent11/__init__.py)에 있다.
-- `test_the_page`는 `&lt;script&gt;`라는 표기를 찾았다. 이제 고객의 글이 **글자로 남아 있는지**를 본다. 문의를 JSON에 담아 그리는 화면도 통과하고, 글을 빼 버린 화면은 떨어진다.
-- [약속 32-4](../lab-kit/contracts.md)에 "고객의 글은 줄이거나 고치지 않고 두 요청의 `messages`에 모두 넣는다. 감싸는 방법은 정하지 않는다"를 적었다. 테스트는 이미 그것을 바라고 있었는데 약속에는 없었다.
+| 1. 아직 만들지 않은 설정을 요구한다 | 설정 둘을 빼면 비교표와 원인표의 테스트 35개가 모두 준비 단계에서 멈춘다 | 설정을 앞당기지 않고 **테스트를 옮겼다.** 두 설정은 [`test_agent12_release.py`](../lab-kit/acceptance/agent12/test_agent12_release.py)에서만 바꾼다. 9-2절 앞에서도 3-5절과 5-5절의 테스트가 돈다 |
+| 2. 실험 파일을 고치면 내 테스트가 실패한다 | 같은 테스트 하나가 실패한다 | [3-5절](ch12.md#3-5-커밋한다)에 까닭과, `changes`를 테스트 안에 적는 코드를 넣었다 |
+| 3. 커밋하지 않은 파일 때문에 `live run`이 멈춘다 | 고치기 전 본문의 `git` 명령을 차례대로 실행하니 4-4절과 9-5절 ②의 앞에 파일이 남았다. `notices` 앞에는 ④의 커밋 뒤에 고치는 보고서가 남는다 | 4-4절은 첫 실행 앞에 커밋을 두고, 새 기록을 넣은 뒤 한 번 더 커밋한다. 8-3절과 9-5절 ①에 커밋을 더했다. ④는 보고서에 옮긴 뒤에 커밋한다 |
+| 4. 시나리오의 지문이 다르면 연습 기록을 쓸 수 없다 | 비교가 모두 거절되고 `wobble`이 멈춘다 | [0절](ch12.md#0-수업-전에-해-둘-것)에 제안한 확인 명령을 넣었다. 다를 때 할 일은 다르게 적었다(아래) |
+| 5. `draw.py`와 `wobble.py`가 약속에 없는 이름을 쓴다 | `split`과 `costs`의 이름만 바꾼 구현에서 둘 다 멈춘다 | 두 파일이 약속에 있는 이름(`load`, `read`, `count`, `total`)만 쓴다. 본문에 실은 출력과 숫자가 같다 |
+| 6. 요청문과 약속에 없는 명령과 함수를 뒤에서 쓴다 | `--list`나 `--set`이 없어도 인수 테스트가 통과했다. `choice()`가 없으면 `notices.py`가 멈춘다 | 두 명령을 요청문, [약속 33-2와 33-3](../lab-kit/contracts.md), 인수 테스트에 넣었다. `first_wrong`은 이름 대신 규칙으로 적었다. `choice()`는 요구하지 않는다(아래) |
+| 7. 결정 파일의 지문이 저장소마다 다르다 | 한글을 이스케이프하는 구현에서 `--open`이 거절된다 | [`final-try.json`](ch12/agent12/final-try.json)의 `conditions`를 비웠다. [9-3절](ch12.md#9-3-지어낸-기록으로-먼저-시험한다)에서 누구나 자신의 `--sign` 값으로 채운다. 약속 33-4에도 지문은 저장소마다 다를 수 있다고 적었다 |
 
 ### 제안과 다르게 한 것
 
-- **1번은 비교 테스트 하나가 아니라 그 파일 전체에 건다.** 한도는 프로그램 하나가 도는 동안 쌓여서, 비교 테스트에서만 올리면 11-2절처럼 함께 돌릴 때 앞의 테스트가 걸린다. 같은 fixture에서 `LOG_PATH`와 `INBOX_DIR`도 임시 폴더로 바꾼다. 그러지 않으면 테스트를 돌릴 때마다 `logs/inbox/`에 가짜 실행이 쌓인다.
-- **4번은 두 표기를 나란히 견주지 않고 풀어서 견준다.** 제안대로 하면 의견의 사례는 풀리지만 `\uXXXX`와 `&lt;`는 남고, 놓치던 결함도 그대로다.
+- **1번은 `config.py`가 아니라 테스트를 고쳤다.** 비교표와 원인표는 결정 파일을 쓰지 않는다. 3절에서 뜻을 모르는 설정 두 줄을 미리 넣게 하는 것보다, 문을 만드는 9-2절에서 처음 만나는 편이 낫다. 설정을 빠뜨리면 `test_agent12_release.py`가 전처럼 잡는다.
+- **4번의 다를 때 할 일은 `scenario.py`를 되돌리는 것이다.** 이 파일은 교재가 주고 [고치지 않는 것](../lab-kit/contracts.md)이다(23-1). 지문이 다르면 학습자의 구현이 다른 것이 아니라 파일이 바뀐 것이다. 다만 바뀐 지문으로 이미 잰 기록이 있으면 되돌리지 않고, 제안대로 12장 시작 저장소에서 연습 기록을 다룬다.
+- **6번의 `release.choice()`는 약속에 더하지 않았다.** [`notices.py`](ch12/agent12/notices.py)를 고쳐 약속에 있는 `allow()`와 `Closed`만 쓴다. 이제 고른 두 기록이 모두 문을 지나야 네 문항을 묻는다.
+- **7번은 값이 다를 때만 고치는 것이 아니라 처음부터 비워 두었다.** 9-5절에서 내 결정을 적을 때와 순서가 같아진다.
+
+### 더 찾은 것
+
+6번과 같은 종류로 하나가 더 있었다. [4-4절](ch12.md#4-4-내-기록으로)은 `기록.jsonl#v8`처럼 한 파일의 설정 하나를 가리키는데, 이 표기가 약속에도 요청문에도 테스트에도 없었다. 셋 모두에 넣었다. `release`의 명령 셋(`--sign`, `--open`, 인자 없음)도 약속에는 있었지만 테스트가 없어 더했다.
+
+그 밖에 고친 것은 다음과 같다.
+
+- 9-5절의 `notices` 뒤에 기록을 가져오는 `live save`를 더했다.
+- 4-4절에 실험 파일을 돌리는 명령을 적었다.
+- 9-5절의 `&&`로 이은 명령을 나누었다. Windows의 기본 PowerShell(5.1)에서는 쓸 수 없는 표기다.
+- [12절](ch12.md#12-문제가-생겼을-때)에 세 줄을 더하고, 지문이 다르다는 안내는 연습 파일과 내 결정을 나누어 적었다.
 
 ### 바뀐 숫자
 
-6-2절의 지운 줄이 661에서 664가 되었다. 테스트의 수(인수 33개, 팀 15개)와 11-2절의 결함 표는 그대로다. 결함 13개를 다시 넣어 확인했다.
+12장 인수 테스트가 45개에서 49개로 늘었다. 10-2절의 결함 17개를 다시 넣어 모두 잡히는 것을 확인했고, 실패한 테스트의 수가 달라진 세 줄(1, 11, 14번)을 고쳤다. 본문의 비교표와 확인용의 숫자는 그대로다.
 
-**11장을 이미 시작했다면** 확인 도구를 새로 받아 `add agent11`을 다시 하고, `ch11/agent11/`을 다시 복사한다. 6절을 마쳤다면 `__init__.py`와 `mail.py`만 복사한다. 내가 만든 코드는 고칠 것이 없다. 다만 `test_one_letter_never_reads_another`가 새로 실패하면 한 문의의 요청에 다른 문의의 글이 섞이는 것이니 고친다.
+**12장을 이미 시작했다면** 확인 도구를 새로 받아 `add agent12`를 다시 하고, `ch12/agent12/`에서 `draw.py`, `wobble.py`, `notices.py`, `final-try.json`을 다시 복사한다. 9-3절을 마쳤다면 `final-try.json`은 그대로 둔다. `--list`, `--set`, `#이름`이 없는 구현은 새 테스트에서 실패한다. 3-1절과 5-2절에 더한 줄을 보고 덧붙인다.
 
 ### 확인한 범위
 
-- macOS, Python 3.12에서 확인했다. Windows와 PowerShell 명령은 실행하지 않았다.
-- `lab.py check agent11`을 처음부터 끝까지 돌려 인수 테스트 2101개와 저장소의 테스트 414개가 통과했다. 11-3절의 출력은 이번 실행의 것이다.
-- 팀 테스트 15개와 `agent11.lost`, `agent11.mail`(지금 처리와 `--batch`)을 다시 돌렸다. 본문의 표와 같다.
-- 유료 API와 `live run`은 실행하지 않았다.
+- macOS, Python 3.12의 사본에서 확인했다. Windows와 PowerShell 명령은 실행하지 않았다.
+- `lab.py check agent12`를 처음부터 끝까지 돌려 인수 테스트 2150개와 저장소의 테스트 419개가 통과했다. 10-3절의 출력은 이번 실행의 것이다.
+- 의견 1·2·5·6·7의 구현을 고친 판에서 다시 돌려 모두 통과했다. `--list`, `--set`, `#이름`을 하나씩 뺀 구현은 새 테스트가 잡는다.
+- 유료 API와 `live run`은 실행하지 않았다. 3번은 고친 본문의 `git` 명령을 사본에서 차례대로 실행하고, `live run` 앞마다 확인 도구의 `uncommitted()`가 빈 것을 보았다.
+- `notices.py`는 가짜 기록으로 고른 v9와 v8이 문을 지나는 것까지 보았다. 네 문항을 진짜 모델에게 묻지는 않았다. 이 도구에는 인수 테스트가 없다.

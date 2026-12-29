@@ -16,16 +16,19 @@ from agent import scenario, tally
 TIMES, SEED = 4000, 12
 
 
+def cases(path: Path) -> dict[str, tuple[str, float, float]]:
+    """개발용 시나리오 → (지문, 성공률, 평균 값). 반복을 모두 유효하게 채운 것만."""
+    meta, attempts = tally.read(path)
+    dev = [s for s in scenario.load(meta["scenarios"]) if not s.holdout]
+    each = {id: tally.total({id: case}) for id, case in tally.count(dev, meta, attempts).items()}      # 시나리오 하나씩의 셈
+    cost = lambda id: statistics.mean(a["cost_krw"] for a in attempts if a["case"] == id and a["void"] is None)
+    return {s.id: (s.fingerprint(), each[s.id].runs[0] / each[s.id].runs[1], cost(s.id)) for s in dev if s.id in each and each[s.id].all_of[1]}
+
+
 def pairs(one: Path, two: Path) -> list[tuple[float, float, float, float]]:
     """공통 시나리오마다 (앞의 성공률, 뒤의 성공률, 앞의 값, 뒤의 값)."""
-    got = []
-    for path in (one, two):
-        meta, attempts = tally.read(path)
-        got.append(tally.count(tally.split(scenario.load(meta["scenarios"]))[0], meta, attempts))
-    a, b = got
-    same = [i for i in a if i in b and a[i].measured and b[i].measured and a[i].scenario.fingerprint() == b[i].scenario.fingerprint()]
-    cost = lambda c: statistics.mean(x for x, _ in c.costs)
-    return [(a[i].wins / a[i].k, b[i].wins / b[i].k, cost(a[i]), cost(b[i])) for i in same]
+    a, b = cases(one), cases(two)
+    return [(a[i][1], b[i][1], a[i][2], b[i][2]) for i in a if i in b and a[i][0] == b[i][0]]
 
 
 def middle(values: list[float]) -> tuple[float, float]:

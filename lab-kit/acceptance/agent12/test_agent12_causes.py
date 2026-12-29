@@ -53,3 +53,18 @@ def test_a_mark_outlives_the_repaired_grading(desk):
     desk.run("r-one")                                                # 채점을 고쳐 성공이 된 것과 같다
     s = sheet(path)
     assert s.failures == [] and len(s.stale) == 1 and "t01" in render([s])
+
+
+def test_the_command_writes_one_cause(desk, monkeypatch, capsys):
+    from agent import causes
+    path = desk.run("r-one", rounds={"t01": "oxo"})
+
+    def command(*args):
+        monkeypatch.setattr("sys.argv", ["agent.causes", path, *args])
+        causes.main()
+        return capsys.readouterr().out
+    command("--set", "t01", "2", "인자 틀림", "--why", "다른 주문번호를 넣었다", "--by", "나")
+    assert "다른 주문번호를 넣었다" in command() and causes.sheet(path).counts["인자 틀림"] == 1
+    with pytest.raises(SystemExit) as e:
+        command("--set", "t01", "2", "인자 틀림")
+    assert e.value.code

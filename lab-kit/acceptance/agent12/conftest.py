@@ -15,7 +15,7 @@ SETTINGS = {"version": "{}", "model": "model-a", "output_config": {"effort": "lo
 @pytest.fixture(autouse=True)
 def folders(monkeypatch, tmp_path):
     import config
-    for name, folder in {"TASK_RUNS_DIR": "task-runs", "FAKE_TASK_RUNS_DIR": "task-fake", "PATHS_DIR": "paths", "CAUSES_DIR": "causes", "FINAL_PATH": "final.json", "OPENED_PATH": "opened.jsonl"}.items():
+    for name, folder in {"TASK_RUNS_DIR": "task-runs", "FAKE_TASK_RUNS_DIR": "task-fake", "PATHS_DIR": "paths", "CAUSES_DIR": "causes"}.items():
         monkeypatch.setattr(config, name, tmp_path / folder)
     return tmp_path
 

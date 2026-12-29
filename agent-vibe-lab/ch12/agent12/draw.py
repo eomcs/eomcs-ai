@@ -17,7 +17,7 @@ STEPS = 10          # 열 배를 몇 칸으로 나누는가
 
 def values(path: Path, field: str) -> tuple[str, list[float]]:
     meta, attempts = tally.read(path)
-    dev = {s.id for s in tally.split(scenario.load(meta["scenarios"]))[0]}
+    dev = {s.id for s in scenario.load(meta["scenarios"]) if not s.holdout}
     return f"{meta['target']} {meta['run_id'].split('-')[2]}", [a[field] for a in attempts if a["void"] is None and a["case"] in dev]
 
 

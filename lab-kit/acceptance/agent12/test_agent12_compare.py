@@ -167,3 +167,24 @@ def test_command_lists_forgotten_runs(desk, plan, monkeypatch, capsys, tmp_path)
     compare.main()
     out = capsys.readouterr().out
     assert "6/6" in out and "시험 삼아 돌렸다" in out and "r-lost" in out
+
+
+def test_command_lists_what_is_in_a_folder(desk, monkeypatch, capsys, tmp_path):
+    from agent import compare
+    desk.run("r-one"), desk.run("r-llm", customer={"kind": "llm"}), desk.run("r-same")
+    monkeypatch.setattr("sys.argv", ["agent.compare", "--list", str(tmp_path / "task-runs")])
+    compare.main()
+    out = capsys.readouterr().out
+    assert all(word in out for word in ("r-one", "r-llm", "r-same", "customer.kind")) and "6/6" not in out
+
+
+def test_one_of_many_settings_in_a_file(plan, tmp_path):
+    """작업 시나리오가 아닌 기록. 한 파일에 설정이 여럿이면 이름을 붙여 가리키고, 조건만 확인한다."""
+    from agent.compare import compare, render
+    file = tmp_path / "ways.jsonl"
+    file.write_text(json.dumps({"type": "meta", "run_id": "ways", "repeats": 3, "settings": {"a": {"version": "agent-a", "model": "m", "seek": 0}, "b": {"version": "agent-b", "model": "m", "seek": 4}}})
+                    + '\n{"type": "end"}\n', encoding="utf-8")
+    rows = {"앞": [f"{file}#a"], "뒤": [f"{file}#b"]}
+    c = compare(plan(rows, changes=["seek"], score="채점하는 명령"))
+    assert c.refused == [] and "채점하는 명령" in render(c)
+    assert "seek" in " ".join(compare(plan(rows, changes=["model"])).refused)
