@@ -313,3 +313,8 @@ sha256 = "eff38f49fa54c299203dff37e55db3c754285f0f9344eabc1a31860a8144bcee"
 since = "agent11"
 file = "data/agent/inbox-v1.jsonl"
 sha256 = "daac0907dbed325d2ef6b024396f8cd76c3141bc925f8f85537cb04815afc7b0"
+
+[[fingerprint]]
+since = "agent13"
+file = "evals/sealed-agent.jsonl"
+sha256 = "7cc8172481bde26fea0c7b833a511c08b81cc619e5d22a51971052d33a85601f"
