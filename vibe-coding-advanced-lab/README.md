@@ -428,7 +428,7 @@ python-telegram-bot으로 텔레그램 봇을 만들어 줘. 토큰은 .env의 T
 
 📘 학습 교재: [ch08.md](ch08.md)
 
-📘 OpenAI API 판 교재: [ch08-openai.md](ch08-openai.md) — 같은 AI 챗봇을 OpenAI API(GPT)로 만든다. 둘 중 하나만 하면 된다. 아래 설명과 9장부터의 교재는 Claude API 기준이다.
+📘 OpenAI API 판 교재: [ch08-openai.md](ch08-openai.md) — 같은 AI 챗봇을 OpenAI API(GPT)로 만든다. 둘 중 하나만 하면 된다. 9장도 고른 판으로 이어 간다. 아래 설명은 Claude API 기준이다.
 
 **학습 목표**
 - Claude Code(구독)와 Claude API(사용량 과금)의 차이를 설명할 수 있다.
@@ -475,6 +475,8 @@ API 키는 .env의 ANTHROPIC_API_KEY에서 읽어 줘. 응답에 쓰인 입력·
 ### 9장. AI 기능을 서비스에 넣기
 
 📘 학습 교재: [ch09.md](ch09.md)
+
+📘 OpenAI API 판 교재: [ch09-openai.md](ch09-openai.md) — 같은 AI 기능을 OpenAI API(GPT)로 만든다. 8장을 OpenAI API 판으로 했다면 이 교재로 이어 간다. 아래 설명은 Claude API 기준이다. 10~12장의 교재는 두 판이 함께 쓴다.
 
 **학습 목표**
 - AI의 답을 정해진 형식(JSON)으로 받아 프로그램에서 활용할 수 있다.
@@ -691,7 +693,7 @@ description: Django 프로젝트에 새 기능을 추가할 때 사용한다. �
 
 **AI 기능 설계**
 ```
-[어디에] Claude API를 사용해서 [무엇을] 하는 기능을 넣고 싶어.
+[어디에] [Claude API / OpenAI API]를 사용해서 [무엇을] 하는 기능을 넣고 싶어.
 - 입력: [AI에게 보낼 내용]
 - 출력 형식: [텍스트 / JSON 형식]
 - 정확해야 하는 부분: [코드가 처리할 부분]
@@ -710,7 +712,7 @@ description: Django 프로젝트에 새 기능을 추가할 때 사용한다. �
 ### C. 수업 전 체크리스트
 
 - [ ] 모든 학습자의 Claude 유료 구독 상태와 로그인 가능 여부 확인
-- [ ] 학습자별 Anthropic Console 계정, 결제 수단 또는 크레딧, **월 사용 한도 설정** 확인
+- [ ] 학습자별 Anthropic Console 계정(OpenAI API 판은 OpenAI Platform 계정), 결제 수단 또는 크레딧, **월 사용 한도 설정** 확인
 - [ ] 학습자 스마트폰·PC에 텔레그램 설치 및 계정 확인
 - [ ] 실습실 네트워크에서 Claude Code·PyPI·GitHub·`api.anthropic.com`·`api.telegram.org`·Docker Hub·`ghcr.io` 접속 가능 여부 확인
 - [ ] 학습자 PC에 Docker Desktop 설치와 `docker run --rm hello-world` 확인, 6장 이미지(`python:3.15-slim`, `cloudflare/cloudflared`) 미리 내려받기 (Windows는 WSL 2와 BIOS 가상화 설정 포함)
