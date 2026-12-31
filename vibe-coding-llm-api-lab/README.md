@@ -887,7 +887,11 @@ questions.md의 질문 10개를 상담 도우미에 하나씩 보내고, 질문�
 
 | 자료 | 쓰는 장 | 저장소의 원본 |
 |---|---|---|
+| 프로젝트 규칙과 권한 규칙 | 1장 | [1장 교재](ch01.md)의 `CLAUDE.md`, `.claude/settings.json`(macOS용, Windows용)을 파일로 만들어 나누어 준다 |
+| 응답 읽기 테스트, 일부러 틀려 보는 도구 | 2장 | [2장 교재](ch02.md)의 `tests/test_rest.py`, `try_errors.py`를 파일로 만들어 나누어 준다 |
+| 가짜 서버 실험, 상담원 테스트 | 3장 | [3장 교재](ch03.md)의 `try_sdk.py`, `tests/test_counselor.py`를 파일로 만들어 나누어 준다 |
 | 고객 문의 40건 | 4장 | [`inquiries.jsonl`](../llm-api-lab/ch02/data/inquiries.jsonl) (원본에 든 정답 `label`은 빼고 나누어 준다. 원본은 분류별로 모여 있으므로, 순서를 섞은 4장 교재의 것을 쓴다) |
+| 가짜 서버 실험, 정답 양식 10건, 분류 함수 테스트 | 4장 | [4장 교재](ch04.md)의 `try_shape.py`, `data/answers.jsonl`, `tests/test_triage.py`를 파일로 만들어 나누어 준다 |
 | 하루마켓 주문 데이터베이스 | 9~11장 | [`shop.sql`](../llm-api-lab/ch01/data/shop.sql) (이 데이터의 "오늘"은 2026-12-09) |
 | 영수증, 파손 사진 | 11장 | [`images`](../llm-api-lab/ch01/data/images), [`images`(연습용)](../llm-api-lab/ch07/data/images) |
 | 보증서 PDF | 12장 | [`docs`](../llm-api-lab/ch07/data/docs) |
