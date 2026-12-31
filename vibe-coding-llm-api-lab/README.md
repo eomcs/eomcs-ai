@@ -245,6 +245,8 @@ Claude의 Messages API를 SDK 없이 requests로 직접 부르는 llm/rest.py를
 
 #### 3장. 공급자 공식 SDK (2시간)
 
+📘 학습 교재: [ch03.md](ch03.md)
+
 두 번째 길이다. 공급자가 만든 파이썬 패키지로 같은 요청을 더 짧고 튼튼하게 보낸다.
 
 **학습 목표**
