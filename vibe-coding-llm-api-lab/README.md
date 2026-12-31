@@ -195,6 +195,8 @@ Windows에서는 Claude Code가 PowerShell 도구로 명령을 실행할 수 있
 
 #### 2장. REST API 직접 호출 (2시간)
 
+📘 학습 교재: [ch02.md](ch02.md)
+
 첫 번째 길이다. 도구의 도움 없이 HTTP 요청을 직접 보낸다. 뒤에 나오는 네 가지 길도 속에서는 모두 이 일을 한다.
 
 **학습 목표**
@@ -840,7 +842,7 @@ questions.md의 질문 10개를 상담 도우미에 하나씩 보내고, 질문�
 |---|---|---|
 | 쓰는 곳 | Anthropic, Ollama의 Claude 호환 주소 | OpenAI, OpenRouter, Ollama, LM Studio, vLLM 등 |
 | 주소의 끝 | `/v1/messages` | `/v1/chat/completions` |
-| 키를 넣는 헤더 | `x-api-key` | `Authorization: Bearer` |
+| 키를 넣는 헤더 | `Authorization: Bearer` (예전 방식은 `x-api-key`) | `Authorization: Bearer` |
 | 시스템 프롬프트 | `system` 항목에 따로 | 메시지 목록의 맨 앞 |
 | 출력 상한 | `max_tokens` (필수) | `max_completion_tokens` 또는 `max_tokens` (선택) |
 | 답이 있는 곳 | `content`에서 `type`이 `text`인 블록 | `choices[0].message.content` |
