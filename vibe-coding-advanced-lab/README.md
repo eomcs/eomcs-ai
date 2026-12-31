@@ -428,6 +428,8 @@ python-telegram-bot으로 텔레그램 봇을 만들어 줘. 토큰은 .env의 T
 
 📘 학습 교재: [ch08.md](ch08.md)
 
+📘 OpenAI API 판 교재: [ch08-openai.md](ch08-openai.md) — 같은 AI 챗봇을 OpenAI API(GPT)로 만든다. 둘 중 하나만 하면 된다. 아래 설명과 9장부터의 교재는 Claude API 기준이다.
+
 **학습 목표**
 - Claude Code(구독)와 Claude API(사용량 과금)의 차이를 설명할 수 있다.
 - API 키를 발급·보관하고, 파이썬에서 Claude에게 질문하고 답을 받을 수 있다.
