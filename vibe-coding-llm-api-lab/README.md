@@ -291,6 +291,8 @@ rest.py와 비교해서 어떤 코드가 없어졌고, 그 일을 이제 누가 
 
 #### 4장. 첫 AI 앱: 문의 분류기 (2시간)
 
+📘 학습 교재: [ch04.md](ch04.md)
+
 **학습 목표**
 - 모델의 답을 정해진 모양(구조화 출력)으로 받아 프로그램에서 쓸 수 있다.
 - LLM을 넣은 웹 앱을 계획부터 화면까지 완성할 수 있다.
@@ -885,7 +887,7 @@ questions.md의 질문 10개를 상담 도우미에 하나씩 보내고, 질문�
 
 | 자료 | 쓰는 장 | 저장소의 원본 |
 |---|---|---|
-| 고객 문의 40건 | 4장 | [`inquiries.jsonl`](../llm-api-lab/ch02/data/inquiries.jsonl) (원본에 든 정답 `label`은 빼고 나누어 준다) |
+| 고객 문의 40건 | 4장 | [`inquiries.jsonl`](../llm-api-lab/ch02/data/inquiries.jsonl) (원본에 든 정답 `label`은 빼고 나누어 준다. 원본은 분류별로 모여 있으므로, 순서를 섞은 4장 교재의 것을 쓴다) |
 | 하루마켓 주문 데이터베이스 | 9~11장 | [`shop.sql`](../llm-api-lab/ch01/data/shop.sql) (이 데이터의 "오늘"은 2026-12-09) |
 | 영수증, 파손 사진 | 11장 | [`images`](../llm-api-lab/ch01/data/images), [`images`(연습용)](../llm-api-lab/ch07/data/images) |
 | 보증서 PDF | 12장 | [`docs`](../llm-api-lab/ch07/data/docs) |
