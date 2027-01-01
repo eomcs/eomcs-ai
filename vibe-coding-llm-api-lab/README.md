@@ -432,6 +432,8 @@ LangChain의 init_chat_model로 llm/framework.py를 만들어 줘. ask()의 모�
 
 #### 7장. 여러 턴의 대화 (2시간)
 
+📘 학습 교재: [ch07.md](ch07.md)
+
 **학습 목표**
 - 모델은 기억하지 못하며, 대화는 매번 앞의 내용을 다시 보내는 것임을 설명할 수 있다.
 - 여러 턴의 대화를 이어 가는 채팅 화면을 만들 수 있다.
@@ -899,6 +901,7 @@ questions.md의 질문 10개를 상담 도우미에 하나씩 보내고, 질문�
 | 가짜 서버 실험, 정답 양식 10건, 분류 함수 테스트 | 4장 | [4장 교재](ch04.md)의 `try_shape.py`, `data/answers.jsonl`, `tests/test_triage.py`를 파일로 만들어 나누어 준다 |
 | 가짜 서버 실험, 통합 API와 비교 도구 테스트 | 5장 | [5장 교재](ch05.md)의 `try_router.py`, `tests/test_router.py`, `tests/test_compare.py`를 파일로 만들어 나누어 준다. 시간이 모자라면 `compare_models.py`도 나누어 준다 |
 | 보낸 요청 보기 실험, 프레임워크 테스트, 네 가지 길 비교 도구 | 6장 | [6장 교재](ch06.md)의 `try_framework.py`, `tests/test_framework.py`, `compare.py`를 파일로 만들어 나누어 준다. 시간이 모자라면 `llm/framework.py`도 나누어 준다 |
+| 기억 실험, 대화 함수와 챗봇 화면 테스트 | 7장 | [7장 교재](ch07.md)의 `try_memory.py`, `tests/test_chat.py`, `tests/test_chat_app.py`, `tests/test_recent.py`를 파일로 만들어 나누어 준다. 시간이 모자라면 `chat_app.py`도 나누어 준다 |
 | 하루마켓 주문 데이터베이스 | 9~11장 | [`shop.sql`](../llm-api-lab/ch01/data/shop.sql) (이 데이터의 "오늘"은 2026-12-09) |
 | 영수증, 파손 사진 | 11장 | [`images`](../llm-api-lab/ch01/data/images), [`images`(연습용)](../llm-api-lab/ch07/data/images) |
 | 보증서 PDF | 12장 | [`docs`](../llm-api-lab/ch07/data/docs) |
