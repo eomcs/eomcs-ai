@@ -521,6 +521,12 @@ API 키는 .env 파일에 저장하고, .env가 GitHub에 올라가지 않도록
 
 ### E. 다음 과정
 
-| 형태 | 구성 |
-|---|---|
-| 심화 과정 (수료 후) | 데이터베이스(SQLite), 챗봇·메신저 봇, Claude API 활용, Skills·MCP로 Claude Code 확장, 웹 서비스(Flask/FastAPI) |
+이 과정은 바이브 코딩 여섯 과정의 첫 번째다. 바로 다음은 **심화** 과정이고, 그 뒤로 차례로 이어 간다.
+
+| 순서 | 과정 | 배우는 것 |
+|---|---|---|
+| 2 | [바이브 코딩 심화](../vibe-coding-advanced-lab/README.md) | 데이터베이스(SQLite), 웹 서비스(Django + HTMX), 챗봇·메신저 봇, Claude API 활용, Skills·MCP로 Claude Code 확장 |
+| 3 | [바이브 코딩 LLM 연동](../vibe-coding-llm-connect-lab/README.md) | 내 앱과 모델을 잇는 여러 방법 |
+| 4 | [바이브 코딩 LLM 활용](../vibe-coding-llm-app-lab/README.md) | 대화, 스트리밍, 함수 호출, 이미지·문서 입력 |
+| 5 | [바이브 코딩 RAG](../vibe-coding-rag-lab/README.md) | 내 문서에서 찾아 답하는 앱 |
+| 6 | [바이브 코딩 에이전트 개발](../vibe-coding-agent-lab/README.md) | 여러 단계의 일을 스스로 해내는 앱 |

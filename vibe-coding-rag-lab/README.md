@@ -36,13 +36,14 @@ flowchart LR
 |---|---|---|
 | 1 | [바이브 코딩 기본](../vibe-coding-basic-lab/README.md) | Claude Code, uv, Git, `.env`, Streamlit을 여기서 배우고 온다 |
 | 2 | [바이브 코딩 심화](../vibe-coding-advanced-lab/README.md) | 데이터를 저장하고 화면에 보여 주는 서비스를 여기서 만들어 보고 온다 |
-| 3 | [바이브 코딩 LLM API 활용](../vibe-coding-llm-api-lab/README.md) | 모델 부르기, 대화, 스트리밍, 함수 호출, 문서 통째로 넣기, Ollama를 여기서 해 보고 온다 |
-| **4** | **바이브 코딩 RAG (이 과정)** | **많은 문서에서 필요한 부분만 찾아 넣고, 출처와 함께 답하기** |
-| 5 | [바이브 코딩 에이전트 개발](../vibe-coding-agent-lab/README.md) | 12장에서 만든 "검색 도구"가 스스로 여러 단계를 해내는 에이전트의 도구가 된다 |
+| 3 | [바이브 코딩 LLM 연동](../vibe-coding-llm-connect-lab/README.md) | 모델을 부르는 여러 방법과 Ollama(4장), LangChain(7장)을 간단한 예제로 해 보고 온다 |
+| 4 | [바이브 코딩 LLM 활용](../vibe-coding-llm-app-lab/README.md) | 대화, 스트리밍, 함수 호출, 문서 통째로 넣기(6장)를 여기서 해 보고 온다 |
+| **5** | **바이브 코딩 RAG (이 과정)** | **많은 문서에서 필요한 부분만 찾아 넣고, 출처와 함께 답하기** |
+| 6 | [바이브 코딩 에이전트 개발](../vibe-coding-agent-lab/README.md) | 12장에서 만든 "검색 도구"가 스스로 여러 단계를 해내는 에이전트의 도구가 된다 |
 
 ### 앞 과정과 무엇이 다른가?
 
-| 구분 | LLM API 활용 과정 12장 | 이 과정 |
+| 구분 | LLM 활용 과정 6장 | 이 과정 |
 |---|---|---|
 | 문서를 주는 방법 | 통째로 넣는다 | 필요한 조각만 찾아 넣는다 |
 | 문서의 양 | 한두 개 | 여러 개. 앱에서 더하고 지운다 |
@@ -93,7 +94,7 @@ flowchart LR
 
 - 파이썬의 변수, 조건문, 반복문, 함수, 리스트, 딕셔너리, `import`를 보고 무엇인지 알아본다. 직접 막힘없이 쓰지 못해도 된다. 그 밖의 문법은 나올 때마다 읽는 법을 배운다.
 - Claude Code로 파일을 만들고, uv로 실행하고, Git으로 커밋해 보았다([기본 과정](../vibe-coding-basic-lab/README.md)).
-- 공식 SDK로 Claude를 부르고, Streamlit 채팅 화면을 만들고, 함수 호출을 해 보았다([LLM API 활용 과정](../vibe-coding-llm-api-lab/README.md) 3·7~9장). 해 보지 않았다면 수업 전에 3장과 9장을 읽고 온다.
+- 공식 SDK로 Claude를 부르고([LLM 연동 과정](../vibe-coding-llm-connect-lab/README.md) 2장), Streamlit 채팅 화면을 만들고, 함수 호출을 해 보았다([LLM 활용 과정](../vibe-coding-llm-app-lab/README.md) 1~3장). 해 보지 않았다면 수업 전에 연동 과정 2장과 활용 과정 3장을 읽고 온다.
 - 수학은 필요 없다. 임베딩은 "뜻이 비슷하면 가까운 숫자가 된다"까지만 이해하면 된다.
 
 ---
@@ -203,7 +204,7 @@ manual-helper/
 - rag/ 안의 파일은 한 가지 일만 해. 한 번에 한 기능만 만들고, 요청하지 않은 파일은 고치지 마.
 ```
 
-권한 규칙은 [앞 과정 1장](../vibe-coding-llm-api-lab/README.md)에서 만든 `.claude/settings.json`을 그대로 쓰고, `deny`에 `"Edit(./data/**)"`를 더한다.
+권한 규칙은 [LLM 활용 과정](../vibe-coding-llm-app-lab/README.md)의 시작용 저장소에 있던 `.claude/settings.json`을 그대로 쓰고, `deny`에 `"Edit(./data/**)"`를 더한다.
 
 **확인 질문 예시** (`questions.md`)
 

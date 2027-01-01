@@ -27,11 +27,12 @@
 
 코딩 지식 없이 AI 코딩 도구로 동작하는 결과물을 만들어 보며 개발의 전체 흐름을 체험하는 수준
 
-1. **[바이브 코딩 - 기본](vibe-coding-basic-lab/README.md)** — Claude Code 설치·활용, 좋은 프롬프트 작성, 파이썬 코드 읽기와 오류 해결, CLAUDE.md·uv 가상환경, Git/GitHub, 엑셀 자동화, API 활용과 비밀정보 관리, Streamlit 웹 앱 개발·배포
-2. **[바이브 코딩 - 심화](vibe-coding-advanced-lab/README.md)** — 데이터베이스(SQLite), 모던 모놀리스 웹 서비스(Django + HTMX), 챗봇·메신저 봇, Claude API 활용, Skills·MCP로 Claude Code 확장
-3. **[바이브 코딩 - LLM API 활용](vibe-coding-llm-api-lab/README.md)** — 모델 연동 방법 비교(REST API, 공식 SDK, 통합 API 서비스, LangChain), 여러 턴의 대화와 스트리밍 화면, 함수 호출, 이미지·문서 입력, 로컬 추론 서버(Ollama), 나만의 AI 앱 제작
-4. **[바이브 코딩 - RAG](vibe-coding-rag-lab/README.md)** — 임베딩, 청킹, 벡터 DB(Chroma), 출처 표시와 "모릅니다" 답변, PDF·웹 페이지 읽기, 틀린 답의 원인 찾기, 키워드 검색 결합, 검색을 도구로 쓰기, 내 문서로 답하는 RAG 앱 제작
-5. **[바이브 코딩 - 에이전트 개발](vibe-coding-agent-lab/README.md)** — 에이전트 루프, 도구 설계, 승인과 결과 확인, 계획·기억, 실행 과정 추적, MCP 서버, LangChain/LangGraph, 멀티 에이전트, 내 일을 대신하는 에이전트 앱 제작
+1. **[바이브 코딩 기본](vibe-coding-basic-lab/README.md)** — Claude Code 설치·활용, 좋은 프롬프트 작성, 파이썬 코드 읽기와 오류 해결, CLAUDE.md·uv 가상환경, Git/GitHub, 엑셀 자동화, API 활용과 비밀정보 관리, Streamlit 웹 앱 개발·배포
+2. **[바이브 코딩 심화](vibe-coding-advanced-lab/README.md)** — 데이터베이스(SQLite), 모던 모놀리스 웹 서비스(Django + HTMX), 챗봇·메신저 봇, Claude API 활용, Skills·MCP로 Claude Code 확장
+3. **[바이브 코딩 LLM 연동](vibe-coding-llm-connect-lab/README.md)** — 간단한 예제로 모델을 잇는 여섯 단계 경험: REST API·공식 SDK, 모델 직접 실행(Transformers, llama.cpp), 추론 서버(Ollama, LM Studio), 공통 어댑터와 LiteLLM, 게이트웨이(OpenRouter, LiteLLM Proxy), LangChain
+4. **[바이브 코딩 LLM 활용](vibe-coding-llm-app-lab/README.md)** — 여러 턴의 대화와 스트리밍 화면, 함수 호출과 사람의 승인, 이미지·문서 입력과 근거 확인, 나만의 AI 앱 제작
+5. **[바이브 코딩 RAG](vibe-coding-rag-lab/README.md)** — 임베딩, 청킹, 벡터 DB(Chroma), 출처 표시와 "모릅니다" 답변, PDF·웹 페이지 읽기, 틀린 답의 원인 찾기, 키워드 검색 결합, 검색을 도구로 쓰기, 내 문서로 답하는 RAG 앱 제작
+6. **[바이브 코딩 에이전트 개발](vibe-coding-agent-lab/README.md)** — 에이전트 루프, 도구 설계, 승인과 결과 확인, 계획·기억, 실행 과정 추적, MCP 서버, LangChain/LangGraph, 멀티 에이전트, 내 일을 대신하는 에이전트 앱 제작
 
 ### 2단계: LLM 응용 서비스 개발
 
