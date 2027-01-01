@@ -120,7 +120,8 @@ harumarket-ai/
 ├── files.py                ← 11·12장: 사진과 문서 다루기
 ├── data/                   ← 주문 데이터베이스, 문의 글, 사진, 문서
 ├── questions.md            ← 확인 질문과 기대하는 답. 장마다 조금씩 늘린다
-├── docs/ways.md            ← 연동 방법 비교표
+├── docs/models.md          ← 5장: 모델 비교표와 고른 까닭
+├── docs/ways.md            ← 6장: 연동 방법 비교표
 └── tests/
 ```
 
@@ -333,6 +334,8 @@ rest.py와 비교해서 어떤 코드가 없어졌고, 그 일을 이제 누가 
 
 #### 5장. 통합 API 서비스 (2시간)
 
+📘 학습 교재: [ch05.md](ch05.md)
+
 세 번째 길이다. 키 하나, 주소 하나로 여러 회사의 모델을 부른다. 교재는 **OpenRouter**를 쓴다.
 
 **학습 목표**
@@ -372,7 +375,7 @@ questions.md의 질문 5개를 내가 고른 모델 세 개에 보내고, 답·�
 | 비용을 한곳에서 보기 | 회사마다 다른 새 기능은 늦게 되거나 안 될 수 있다 |
 
 **핵심 포인트**
-- 이름 끝에 `:free`가 붙은 무료 모델도 있다. 하루에 부를 수 있는 횟수가 적고(크레딧을 사지 않은 계정은 하루 50번) 목록이 자주 바뀌므로, 수업은 값싼 유료 모델을 기준으로 하고 무료 모델은 맛보기로 쓴다.
+- 이름 끝에 `:free`가 붙은 무료 모델도 있다. 하루에 부를 수 있는 횟수가 적고(지금까지 산 크레딧이 10달러어치가 안 되는 계정은 하루 50번) 목록이 자주 바뀌므로, 수업은 값싼 유료 모델을 기준으로 하고 무료 모델은 맛보기로 쓴다.
 - 직접 설치해 쓰는 통합 도구(LiteLLM)와 클라우드 회사의 통합 서비스(Amazon Bedrock, Google Cloud 등)도 있다. 쓰임이 비슷하다는 것만 알아 둔다.
 
 **말로 설명하기**: ① `router.py`에서 다른 회사의 모델로 바꾸려면 무엇을 고치는가 ② 통합 API 서비스를 쓰면 안 되는 상황은 언제인가
@@ -892,6 +895,7 @@ questions.md의 질문 10개를 상담 도우미에 하나씩 보내고, 질문�
 | 가짜 서버 실험, 상담원 테스트 | 3장 | [3장 교재](ch03.md)의 `try_sdk.py`, `tests/test_counselor.py`를 파일로 만들어 나누어 준다 |
 | 고객 문의 40건 | 4장 | [`inquiries.jsonl`](../llm-api-lab/ch02/data/inquiries.jsonl) (원본에 든 정답 `label`은 빼고 나누어 준다. 원본은 분류별로 모여 있으므로, 순서를 섞은 4장 교재의 것을 쓴다) |
 | 가짜 서버 실험, 정답 양식 10건, 분류 함수 테스트 | 4장 | [4장 교재](ch04.md)의 `try_shape.py`, `data/answers.jsonl`, `tests/test_triage.py`를 파일로 만들어 나누어 준다 |
+| 가짜 서버 실험, 통합 API와 비교 도구 테스트 | 5장 | [5장 교재](ch05.md)의 `try_router.py`, `tests/test_router.py`, `tests/test_compare.py`를 파일로 만들어 나누어 준다. 시간이 모자라면 `compare_models.py`도 나누어 준다 |
 | 하루마켓 주문 데이터베이스 | 9~11장 | [`shop.sql`](../llm-api-lab/ch01/data/shop.sql) (이 데이터의 "오늘"은 2026-12-09) |
 | 영수증, 파손 사진 | 11장 | [`images`](../llm-api-lab/ch01/data/images), [`images`(연습용)](../llm-api-lab/ch07/data/images) |
 | 보증서 PDF | 12장 | [`docs`](../llm-api-lab/ch07/data/docs) |
