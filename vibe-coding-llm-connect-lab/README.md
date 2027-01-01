@@ -953,7 +953,7 @@ LangChain이 실제로 보내는 요청을 보고 싶어. step6_framework/show_r
 | `provider` | 공급자 어댑터 (5장) | 없음 | 수업에서 쓰는 API의 모델. 유료 |
 | `openrouter` | OpenAI 호환 어댑터 → OpenRouter (6장) | 없음 | `provider`와 같은 회사의 모델. 유료 |
 
-앞의 세 길은 모두 `gemma4:e2b`로, 뒤의 두 길은 모두 같은 회사의 모델로 간다. **모델을 같게 두고 길만 바꿔야** 길의 차이를 말할 수 있다. `gateway`, `local`, `openrouter`는 같은 어댑터를 쓰고 `.env`의 `LOCAL_` 세 줄로 나뉜다. 주소와 키가 **모두** 고른 길의 것이 아니면 보내지 않게 한다. 요금 없는 곳으로 보는 것은 내 컴퓨터와, `.env`의 `TEACHER_SERVER`에 적은 강사의 서버뿐이다. 나누어 주는 `tests/test_compare.py`로 돈을 쓰기 전에 확인한다.
+앞의 세 길은 모두 `gemma4:e2b`로, 뒤의 두 길은 모두 같은 회사의 모델로 간다. **모델을 같게 두고 길만 바꿔야** 길의 차이를 말할 수 있다. `gateway`, `local`, `openrouter`는 같은 어댑터를 쓰고 `.env`의 `LOCAL_` 세 줄로 나뉜다. 주소와 키가 **모두** 고른 길의 것이 아니면 보내지 않게 한다. 거절당해도 키는 이미 건네진 뒤이기 때문이다. 요금 없는 곳으로 보는 것은 내 컴퓨터와, `.env`의 `TEACHER_SERVER`에 적은 강사의 서버뿐이다. 나누어 주는 `tests/test_compare.py`로 돈을 쓰기 전에 확인한다.
 
 `docs/runs.md`의 줄에는 번호가 붙는다. 답을 채점할 때 그 번호를 적어 두고, 비교표에는 **내가 고른 번호의 숫자만** 옮긴다. 채점한 답과 숫자가 서로 다른 실행에서 나오지 않게 하려는 것이다.
 
@@ -963,10 +963,10 @@ REST API(1장), 직접 실행(3장), LangChain(7장)은 그때 적어 둔 것으
 ```
 같은 질문을 여러 길로 보내 비교하는 compare.py를 만들고 싶어. 코드는 쓰지 말고 계획부터 보여 줘.
 - 모델은 이미 만든 adapters/의 openai_compat.py, via_litellm.py, provider.py에 있는 ask()로만 불러 줘. 새 연결 코드는 만들지 마. .env의 LLM_ADAPTER는 쓰지 않아.
-- 길은 다섯 개야. 길마다 아래 조건에 맞는지 보고, 하나라도 어긋나면 그 길만 빼고 까닭을 알려 줘. 키의 값은 보여 주지 마. .env는 네가 열지 말고, 코드가 common.py의 함수로 읽게 해 줘.
+- 길은 다섯 개야. 길마다 아래 조건에 맞는지 보고, 하나라도 어긋나면 그 길만 빼고 까닭을 알려 줘. 키가 맞지 않으면 그 길의 묶음을 다시 확인하라고 알려 주고, 키의 값은 보여 주지 마. .env는 네가 열지 말고, 코드가 common.py의 함수로 읽게 해 줘.
   gateway: openai_compat를 쓴다. LOCAL_BASE_URL이 http://localhost:4000이고 LOCAL_MODEL이 haru-main. LOCAL_API_KEY는 비어 있지 않고 LITELLM_MASTER_KEY와 같다
   local: openai_compat를 쓴다. LOCAL_BASE_URL이 무료 주소. LOCAL_API_KEY는 비어 있거나 "local"
-  openrouter: openai_compat를 쓴다. LOCAL_BASE_URL이 https://openrouter.ai/api/v1. LOCAL_API_KEY는 비어 있지 않고 "local"도 LITELLM_MASTER_KEY도 아니다
+  openrouter: openai_compat를 쓴다. LOCAL_BASE_URL이 https://openrouter.ai/api/v1. LOCAL_API_KEY는 sk-or-v1-으로 시작하고 LITELLM_MASTER_KEY와 다르다
   litellm: via_litellm을 쓴다. LITELLM_BASE_URL이 무료 주소. 비어 있으면 LITELLM_MODEL의 앞부분에 적힌 회사의 외부 API로 가는 유료 길이다
   provider: provider를 쓴다
 - gateway, local, openrouter는 .env의 LOCAL_ 세 줄을 함께 쓰니까 한 번에 하나만 맞는 게 정상이야. 내가 .env를 바꿔 가며 여러 번 실행할게.
@@ -974,7 +974,7 @@ REST API(1장), 직접 실행(3장), LangChain(7장)은 그때 적어 둔 것으
 - 주소는 urlsplit으로 나눈 scheme, hostname, 숫자 port로 비교해 줘. 글자 모양으로 비교하지 마. openrouter만은 경로까지 같아야 해. 읽을 수 없는 주소면 그 길만 막아 줘.
 - uv run python compare.py gateway litellm처럼 길의 이름을 적으면 적은 차례대로 하나씩 보내 줘. 이름을 적지 않으면 길마다 보낼 곳과 요금만 보여 주고 보내지 마. 모르는 이름이 섞였거나 같은 이름을 두 번 적었으면 하나도 보내지 마.
 - 보내기 전에 길마다 보낼 곳과 요금을 알려 줘. provider와 openrouter, 외부 API로 가는 litellm은 유료야. 유료가 하나라도 있으면 한 번 물어보고, 내가 y를 적지 않으면 하나도 보내지 마. gateway는 예비 모델로 넘어가면 유료일 수 있다고 알려만 줘.
-- 안내할 때의 .env를 dotenv_values로 담아 두고, 길마다 보내기 직전에 다시 읽어 견줘 줘. 달라졌으면 남은 길은 보내지 말고 멈춰 줘.
+- 안내할 때의 .env를 dotenv_values로 담아 두고, 길마다 어댑터를 가져온 뒤 ask()를 부르기 직전에 다시 읽어 견줘 줘. 달라졌으면 그 길부터 보내지 말고 멈춰 줘. 보내지 않은 길은 표에 적지 마.
 - 역할과 질문 1은 questions.md에서 읽고, max_tokens는 1000이야. "질문 1에 기대하는 답"은 보내지 마.
 - 모델의 답은 화면에만 보여 줘. 숫자는 docs/runs.md의 표에 보낼 때마다 한 줄씩 이어서 적고, 그 줄을 화면에도 보여 줘. 칸은 번호, 언제, 길, 보낸 곳, 결과, 답한 모델, 걸린 시간(초), 입력 토큰, 출력 토큰이야. 번호는 1부터 하나씩 늘어나. 보낸 곳은 호스트와 포트만 적어 줘. 주소에 비밀번호가 들어 있을 수 있어.
 - 어댑터는 그 길로 보낼 때 가져와 줘. 걸린 시간은 가져오기가 끝나고 ask()를 부르기 직전부터 답을 받을 때까지야. 토큰이 0이면 "미제공"이라고 적어 줘.
@@ -1031,7 +1031,7 @@ flowchart TD
 | 내 문서를 찾아 답하는 챗봇 | 필요한 부품이 얼마나 많은가 | | |
 
 **핵심 포인트**
-- **견줄 때는 하나만 바꾼다.** `gemma4:e2b`로 가는 세 길은 교재의 컴퓨터에서 0.86~1.17초로 서로 겹쳤다. 한 번씩만 재면 누가 1등이 되어도 이상하지 않다. 시간보다 글이 지나는 곳, 켜 둘 것, 멈췄을 때 생기는 일이 분명히 다르다.
+- **견줄 때는 하나만 바꾼다.** `gemma4:e2b`로 가는 세 길은 교재의 컴퓨터에서 0.84~1.17초가 걸렸고, 0.89~1.11초에서는 세 길이 모두 겹쳤다. 한 번씩만 재면 누가 1등이 되어도 이상하지 않다. 시간보다 글이 지나는 곳, 켜 둘 것, 멈췄을 때 생기는 일이 분명히 다르다.
 - **같게 맞춘 것 같아도 숨은 다른 점이 있다.** `openrouter`로는 생각하기를 끄고 보내고, `provider`로는 모델의 기본값을 따른다. 나간 요청을 열어야 보인다.
 - **판단은 사람이 한다.** Claude Code에는 숫자를 옮기고 빠뜨린 것을 질문하게만 한다. 순위와 추천은 받지 않는다.
 - 예비 모델로 넘어간 시간은 내 컴퓨터의 시간으로 적지 않는다.
