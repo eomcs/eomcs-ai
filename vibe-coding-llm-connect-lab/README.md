@@ -40,6 +40,7 @@
 | 3장의 `run_gguf.py`와 `try_two.py`를 내 터미널에서 실행하기 | 내 컴퓨터에서만 답을 만드는 것을 보는 실습이라 결과를 Claude Code에 보내지 않는다. 메모리가 모자라면 내가 바로 멈춘다 |
 | 4장의 `client.py`, `try_together.py`, `sdk_local.py`를 내 터미널에서 실행하기 | 내 컴퓨터의 모델이 만든 답도 Claude Code에 보내지 않는다. 서버를 바꾸고 모델을 내리는 때를 내가 정한다 |
 | 6장의 게이트웨이 키를 정하고, `check.py`를 내 터미널에서 실행하고, Ollama를 껐다 켜기 | 키를 AI에게 보여 주지 않는다. 고장을 내는 때도 내가 정한다 |
+| 7장의 `triage.py`를 내 터미널에서 실행하고, 내 생각과 모델의 분류를 견주기 | 내 컴퓨터의 모델이 만든 답을 Claude Code에 보내지 않는다. 모양은 프로그램이 검사하지만 내용은 사람이 본다 |
 | 답이 좋은지 판단하기, 방법 고르기, 말로 설명하기 | 이 과정에서 배우는 것 자체다 |
 
 ### 바이브 코딩 전체 과정에서의 위치
@@ -94,7 +95,7 @@
 
 ### 수업에서 쓸 API: 둘 중 하나
 
-1단계의 교재는 **Anthropic API 판**과 **OpenAI API 판** 두 가지로 준비한다. **수업에서는 그중 하나만 쓴다.** 강사가 수업 전에 정해서 알리고, 학습자는 그 API의 계정과 키만 준비한다. 2027년 1월 1일 현재 1장과 2장의 Anthropic API 판만 나와 있고, OpenAI API 판은 준비하고 있다. 3장과 4장은 필수 실습에서 두 API를 부르지 않으므로 교재 하나를 두 판이 함께 쓴다. 4장의 1단계 코드와 비교하는 부분에는 두 API의 예제를 나란히 실었다. 5장도 교재 하나를 함께 쓰고, 판마다 다른 공급자 어댑터에만 두 API의 예제를 나란히 실었다. 6장도 마찬가지로 OpenRouter로 처음 부를 모델과 게이트웨이의 예비 모델에만 두 API의 예제를 나란히 실었다.
+1단계의 교재는 **Anthropic API 판**과 **OpenAI API 판** 두 가지로 준비한다. **수업에서는 그중 하나만 쓴다.** 강사가 수업 전에 정해서 알리고, 학습자는 그 API의 계정과 키만 준비한다. 2027년 1월 1일 현재 1장과 2장의 Anthropic API 판만 나와 있고, OpenAI API 판은 준비하고 있다. 3장과 4장은 필수 실습에서 두 API를 부르지 않으므로 교재 하나를 두 판이 함께 쓴다. 4장의 1단계 코드와 비교하는 부분에는 두 API의 예제를 나란히 실었다. 5장도 교재 하나를 함께 쓰고, 판마다 다른 공급자 어댑터에만 두 API의 예제를 나란히 실었다. 6장도 마찬가지로 OpenRouter로 처음 부를 모델과 게이트웨이의 예비 모델에만 두 API의 예제를 나란히 실었다. 7장은 게이트웨이가 공급자에게 보내는 요청과, 공급자를 바로 부르는 선택 과제에만 두 API의 예제를 나란히 실었다.
 
 | | Anthropic API 판 | OpenAI API 판 |
 |---|---|---|
@@ -197,7 +198,7 @@ flowchart LR
 | 4 | 추론 서버 | 3 | 2 | 환경 변수로 설정 바꾸기 | 다른 점만 표로 보여 달라고 하기 | `step3_server/client.py` |
 | 5 | 인터페이스 추상화 | 4 | 2 | 클래스, 모듈 나누기 | 약속(인터페이스)을 먼저 정하고 맡기기 | `adapters/`, `app.py` |
 | 6 | 통합과 중앙화 | 5 | 2 | YAML 설정 파일 읽기 | 일부러 고장 내어 확인하기 | `step5_gateway/config.yaml`, `check.py` |
-| 7 | 응용 개발 프레임워크 | 6 | 2 | 클래스로 데이터 모양 적기 | 같은 기능을 다른 방법으로 바꾸게 하기 | `step6_framework/triage.py` |
+| 7 | 응용 개발 프레임워크 | 6 | 2 | 클래스로 데이터 모양 적기 | 같은 기능을 다른 방법으로 바꾸게 하기 | `step6_framework/triage.py`, `show_request.py` |
 | 8 | 종합 실습과 정리 | 전체 | 2 | 리스트와 반복문으로 비교하기 | 판단은 사람이 하겠다고 말하기 | `compare.py`, 완성된 비교표 |
 
 8장의 앞부분은 **밀린 실습을 마치는 시간**을 겸한다. 앞 장에서 끝내지 못한 것이 있으면 여기서 따라잡는다.
@@ -849,28 +850,43 @@ uvx --python 3.12 --env-file .env --from 'litellm[proxy]==1.116.0' litellm --con
 |---|---|
 | 15분 | 개념: 프레임워크가 주는 부품(프롬프트 관리, 구조화 출력, RAG, 도구 호출) |
 | 25분 | 실습: LangChain으로 6장의 게이트웨이 부르기 → 지시문을 프롬프트 템플릿으로 빼기 |
-| 30분 | 실습: 문의를 정해진 모양(분류, 급한 정도, 답장 초안)으로 받기 |
-| 20분 | 관찰: 실제로 나간 요청 열어 보기 → 5장의 코드와 비교하기 |
+| 30분 | 실습: 문의를 정해진 모양(분류, 급한 정도, 답장 초안)으로 받기 → 예비 모델과 견주기 → `ask()`로 하려면 무엇이 더 필요한지 묻기 |
+| 20분 | 관찰: 실제로 나간 요청 열어 보기 → 5장의 코드와 비교하기 → 게이트웨이가 공급자에게 보내는 요청 읽기 |
 | 10분 | 말로 설명하기, `docs/connections.md` 채우기 |
 
 **실습 프롬프트 예시**
+
+① 글로 받기
 ```
-LangChain의 init_chat_model로 내 게이트웨이(http://localhost:4000/v1)의 haru-main을 부르는 step6_framework/triage.py를 만들어 줘.
-- 문서: https://docs.langchain.com/oss/python/langchain/models
-- 먼저 uv.lock에서 langchain의 버전을 확인하고, 옛날 예제의 방식(LLMChain 등)이 섞이지 않게 해 줘.
-- OpenAI 호환 주소니까 Chat Completions 형식으로 보내 줘.
-- 지시문은 ChatPromptTemplate으로 만들고, 고객 문의와 말투만 빈칸으로 남겨 줘.
-- 이번에는 답장 초안을 글로 받는 것까지만 만들어 줘.
+LangChain의 init_chat_model로 내 게이트웨이(http://localhost:4000/v1)의 haru-main을 불러, 답장 초안을 글로 받는 step6_framework/triage.py를 만들어 줘. 먼저 문서를 읽어 줘: https://docs.langchain.com/oss/python/langchain/models
+- uv.lock에서 langchain과 langchain-openai의 버전을 확인하고 그 버전에 맞게 써 줘. 옛날 예제의 방식(LLMChain 등)은 쓰지 마.
+- 함수를 둘로 나눠 줘. make_prompt()는 지시문의 틀을, make_model(base_url, api_key)는 모델을 돌려줘.
+- make_prompt()는 ChatPromptTemplate으로 만들고 {tone}과 {question}만 빈칸으로 남겨 줘. 지시문은 questions.md의 "상담원의 역할"에 말투 한 줄을 더한 거야. "기대하는 답"은 보내지 마.
+- make_model()은 OpenAI 호환 주소니까 model_provider="openai", use_responses_api=False로 해 줘. max_tokens는 1000, reasoning_effort는 "none", 시간 제한은 300초, 재시도는 0번이야.
+- 키는 .env의 LITELLM_MASTER_KEY에서 dotenv_values로 읽고, 비어 있으면 멈춰 줘. .env는 열지 마.
+- 터미널에 LANGSMITH_TRACING, LANGSMITH_TRACING_V2, LANGCHAIN_TRACING, LANGCHAIN_TRACING_V2, OPENAI_CUSTOM_HEADERS, OPENAI_PROXY 가운데 하나라도 있으면 make_model()에서 이름만 알려 주고 멈춰 줘.
+- 실행할 때 질문 번호와 말투를 차례로 적을 수 있게 해 줘. 적지 않으면 1번, "따뜻하고 다정하게"야.
+- 답, 답한 모델, 출력 토큰, 걸린 시간을 보여 줘. 답이 길이 때문에 잘렸으면 알려 줘. 실패하면 오류의 종류와 네가 정한 안내만 보여 줘. 서버가 보낸 설명과 키는 출력하지 마.
+- 이번에는 글로 받는 것까지만 만들어 줘. 만들기만 하고 실행하지는 마.
 ```
+② 정해진 모양으로 받기
 ```
-triage.py가 답을 정해진 모양으로 받게 바꿔 줘. with_structured_output을 써 줘.
-- 고객 문의를 분류(배송, 환불, 결제, 기타), 급한 정도, 답장 초안으로 나눠 Pydantic 클래스 모양으로 받아 줘.
-- 같은 일을 5장의 ask()로 하려면 내가 무엇을 더 만들어야 하는지도 알려 줘.
+step6_framework/triage.py가 답을 정해진 모양으로 받게 바꿔 줘. 문서의 Structured output 부분을 먼저 읽어 줘: https://docs.langchain.com/oss/python/langchain/models
+- 모양은 Triage라는 Pydantic 클래스로 적어 줘. category는 배송, 환불, 결제, 기타 가운데 하나, urgency는 높음, 보통, 낮음 가운데 하나, draft는 답장 초안이야. 칸마다 한국어 설명을 달아 줘.
+- add_shape(model) 함수를 더해 줘. with_structured_output에 method="json_schema"와 include_raw=True를 써 줘. method를 생략하거나 function_calling으로 바꾸지 마.
+- make_model()에 세 번째 값 name을 더하고 기본값은 haru-main으로 해 줘. 실행할 때 --backup을 붙이면 haru-backup을 불러 줘.
+- 분류, 급한 정도, 답장 초안, 답한 모델, 출력 토큰, 걸린 시간을 보여 줘.
+- 모양이 맞지 않거나, 길이 때문에 잘리거나, 결과가 비어 있으면 "모양 실패"로 시작하는 안내를 보여 줘. 맞지 않는 칸의 이름만 적고 받은 내용은 출력하지 마. 저절로 다시 보내지 마.
+- make_prompt()는 고치지 마. 만들기만 하고 실행하지는 마.
 ```
+③ 나간 요청 열어 보기
 ```
-LangChain이 실제로 보낸 요청을 보고 싶어. 받은 요청의 본문을 출력하고 가짜 답을 돌려주는 작은 서버를 만들어, triage.py가 그 주소로 보내게 해 줘.
-- 진짜 API와 게이트웨이는 부르지 마. 키가 든 헤더는 출력하지 마.
-- with_structured_output을 쓸 때와 안 쓸 때의 본문을 나란히 보여 줘. 다른 점은 내가 먼저 찾아볼게.
+LangChain이 실제로 보내는 요청을 보고 싶어. step6_framework/show_request.py를 만들어 줘.
+- 127.0.0.1의 비어 있는 포트에 작은 가짜 서버를 이 파일 안에서 띄워 줘. 받은 본문을 모아 두고, Triage 모양에 맞는 가짜 답을 Chat Completions 모양으로 돌려줘. 끝나면 함께 꺼지게 해 줘.
+- triage.py의 make_prompt(), make_model(), add_shape()를 가져다 써 줘. 주소는 가짜 서버로, 키는 지어낸 "fake-key"로 넘겨 줘. triage.py는 고치지 마.
+- add_shape()를 쓰지 않았을 때와 썼을 때를 한 번씩 보내고, 두 본문을 차례로 한글이 보이게 출력해 줘. 말투와 문의는 "가짜 말투로"와 "가짜 문의"로 해 줘.
+- 진짜 API와 게이트웨이는 부르지 마. .env는 읽지 마. 헤더는 출력하지 마.
+- 무엇이 다른지는 알려 주지 마. 내가 먼저 찾아볼게.
 ```
 
 **LangChain이 더해 주는 것** (5장의 코드와 나란히 놓고 본다)
@@ -884,7 +900,10 @@ LangChain이 실제로 보낸 요청을 보고 싶어. 받은 요청의 본문�
 | 문서 검색, 도구 호출 | 처음부터 만든다 | 부품이 있다. 다음 과정들에서 배운다 |
 
 **핵심 포인트**
-- 작은 로컬 모델은 정해진 모양을 지키지 못할 때가 있다. 실패하면 `haru-main`을 `haru-backup`으로 바꿔 모델 탓인지 코드 탓인지 가린다.
+- **모양을 받는 방법(`method`)을 정해 준다.** `json_schema`로는 `gemma4:e2b`가 45번 중 44번 모양을 지켰다. `function_calling`으로는 9번 모두 평범한 글이 왔고, 오류 없이 결과가 `None`이었다. Ollama는 함수를 꼭 부르게 하는 항목(`tool_choice`)을 지원하지 않는다.
+- 그래도 모양을 지키지 못할 때가 있다. 실패하면 `haru-main`을 `haru-backup`으로 바꿔 모델 탓인지 코드 탓인지 가린다. **모양이 틀린 답도 게이트웨이에는 200이라 장애 전환이 일어나지 않는다.**
+- **모양이 맞는 것과 내용이 맞는 것은 다르다.** `qwen3:0.6b`는 9번 모두 모양을 지켰지만 배송 문의를 결제로 분류하기도 했다.
+- 터미널에 `LANGSMITH_TRACING=true`가 있으면 코드를 고치지 않아도 지시문과 고객의 글이 LangSmith로도 나간다. `triage.py`가 확인하고 멈추게 한다.
 - 프레임워크와 앞 단계의 기술은 경쟁 상대가 아니라 **층**이다. LangChain이 게이트웨이를 부르고, 게이트웨이가 Ollama를 부른다.
 - 질문만 보내고 답을 받는 앱에는 프레임워크가 필요 없을 때가 많다. RAG나 에이전트처럼 부품이 많아질 때 값을 한다.
 
@@ -1077,7 +1096,7 @@ flowchart TD
 
 ### E. 운영 시 유의 사항
 
-- **바뀌는 정보**: 모델 이름, 명령, 기본 포트, 지원 환경은 2027년 1월 1일에 공식 문서로 확인했다. 확인할 때의 버전은 `transformers` 5.27.1, `torch` 2.16.0, `llama.cpp` 1.3.0(3장은 Homebrew의 1.2.0과 winget의 b9994로 확인), `litellm` 1.116.0, `langchain` 1.7.1, `openai` 3.77.0, `anthropic` 2.25.0, `streamlit` 1.69.0, `pytest` 9.2.0, Ollama 0.40.26, LM Studio 0.4.32(4장은 그 본체인 `llmster` 0.1.6으로 확인)다. 수업하는 날의 공식 문서를 기준으로 삼는다.
+- **바뀌는 정보**: 모델 이름, 명령, 기본 포트, 지원 환경은 2027년 1월 1일에 공식 문서로 확인했다. 확인할 때의 버전은 `transformers` 5.27.1, `torch` 2.16.0, `llama.cpp` 1.3.0(3장은 Homebrew의 1.2.0과 winget의 b9994로 확인), `litellm` 1.116.0, `langchain` 1.7.1, `langchain-openai` 1.8.11, `openai` 3.77.0, `anthropic` 2.25.0, `streamlit` 1.69.0, `pytest` 9.2.0, Ollama 0.40.26, LM Studio 0.4.32(4장은 그 본체인 `llmster` 0.1.6으로 확인)다. 수업하는 날의 공식 문서를 기준으로 삼는다.
 - **시간이 모자랄 때**: 앞 장이 밀리면 8장의 따라잡기 25분으로 흡수한다. 그래도 모자라면 2장의 오류 처리, 3장의 4비트 비교, 7장의 요청 열어 보기부터 줄인다. 모든 방법을 한 번씩 해 보는 것이 목표이므로 **방법 하나를 통째로 빼지는 않는다.**
 - **직접 실행을 선택 학습으로 돌리기**: 응용 서비스 개발에 집중하는 반이라면 3장을 강사 시연 30분으로 줄이고, 남은 시간을 5장과 6장에 나누어 쓴다. 이때도 "다음 토큰 후보 보기"와 "직접 실행의 불편"은 시연에 넣는다.
 - **바이브 코딩의 차이**: 같은 요청에도 학습자마다 코드가 다르게 나온다. 완성 코드와 맞춰 보지 않고, 동작과 테스트와 말로 설명하기로 확인한다. 15분 넘게 막히면 완성본을 주고 다음으로 넘어간다.
