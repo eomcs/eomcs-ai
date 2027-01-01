@@ -384,6 +384,8 @@ questions.md의 질문 5개를 내가 고른 모델 세 개에 보내고, 답·�
 
 #### 6장. LLM 개발 프레임워크 (2시간)
 
+📘 학습 교재: [ch06.md](ch06.md)
+
 네 번째 길이다. LLM 앱에서 자주 쓰는 부품을 모아 둔 프레임워크로 모델을 부른다. 교재는 **LangChain**을 쓴다.
 
 **학습 목표**
@@ -896,6 +898,7 @@ questions.md의 질문 10개를 상담 도우미에 하나씩 보내고, 질문�
 | 고객 문의 40건 | 4장 | [`inquiries.jsonl`](../llm-api-lab/ch02/data/inquiries.jsonl) (원본에 든 정답 `label`은 빼고 나누어 준다. 원본은 분류별로 모여 있으므로, 순서를 섞은 4장 교재의 것을 쓴다) |
 | 가짜 서버 실험, 정답 양식 10건, 분류 함수 테스트 | 4장 | [4장 교재](ch04.md)의 `try_shape.py`, `data/answers.jsonl`, `tests/test_triage.py`를 파일로 만들어 나누어 준다 |
 | 가짜 서버 실험, 통합 API와 비교 도구 테스트 | 5장 | [5장 교재](ch05.md)의 `try_router.py`, `tests/test_router.py`, `tests/test_compare.py`를 파일로 만들어 나누어 준다. 시간이 모자라면 `compare_models.py`도 나누어 준다 |
+| 보낸 요청 보기 실험, 프레임워크 테스트, 네 가지 길 비교 도구 | 6장 | [6장 교재](ch06.md)의 `try_framework.py`, `tests/test_framework.py`, `compare.py`를 파일로 만들어 나누어 준다. 시간이 모자라면 `llm/framework.py`도 나누어 준다 |
 | 하루마켓 주문 데이터베이스 | 9~11장 | [`shop.sql`](../llm-api-lab/ch01/data/shop.sql) (이 데이터의 "오늘"은 2026-12-09) |
 | 영수증, 파손 사진 | 11장 | [`images`](../llm-api-lab/ch01/data/images), [`images`(연습용)](../llm-api-lab/ch07/data/images) |
 | 보증서 PDF | 12장 | [`docs`](../llm-api-lab/ch07/data/docs) |
