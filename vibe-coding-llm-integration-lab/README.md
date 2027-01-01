@@ -93,7 +93,7 @@
 
 ### 수업에서 쓸 API: 둘 중 하나
 
-1단계의 교재는 **Anthropic API 판**과 **OpenAI API 판** 두 가지로 준비한다. **수업에서는 그중 하나만 쓴다.** 강사가 수업 전에 정해서 알리고, 학습자는 그 API의 계정과 키만 준비한다. 2027년 1월 1일 현재 1장과 2장의 Anthropic API 판만 나와 있고, OpenAI API 판은 준비하고 있다. 3장과 4장은 필수 실습에서 두 API를 부르지 않으므로 교재 하나를 두 판이 함께 쓴다. 4장의 1단계 코드와 비교하는 부분에는 두 API의 예제를 나란히 실었다.
+1단계의 교재는 **Anthropic API 판**과 **OpenAI API 판** 두 가지로 준비한다. **수업에서는 그중 하나만 쓴다.** 강사가 수업 전에 정해서 알리고, 학습자는 그 API의 계정과 키만 준비한다. 2027년 1월 1일 현재 1장과 2장의 Anthropic API 판만 나와 있고, OpenAI API 판은 준비하고 있다. 3장과 4장은 필수 실습에서 두 API를 부르지 않으므로 교재 하나를 두 판이 함께 쓴다. 4장의 1단계 코드와 비교하는 부분에는 두 API의 예제를 나란히 실었다. 5장도 교재 하나를 함께 쓰고, 판마다 다른 공급자 어댑터에만 두 API의 예제를 나란히 실었다.
 
 | | Anthropic API 판 | OpenAI API 판 |
 |---|---|---|
@@ -219,6 +219,7 @@ llm-connect/
 ├── step5_gateway/          ← 6장: 게이트웨이 설정
 ├── step6_framework/        ← 7장: LangChain
 ├── app.py                  ← 5장: 답장 초안 앱. 6장부터 이 파일은 고치지 않는다
+├── .streamlit/config.toml  ← 5장: 앱을 내 컴퓨터에서만 열리게 하는 설정
 ├── compare.py              ← 8장: 같은 질문을 여러 길로 보내는 도구
 ├── docs/connections.md     ← 장마다 한 줄씩 채우는 연동 방법 비교표
 └── tests/                  ← 약속을 지켰는지 가짜 응답으로 확인하는 테스트 (나누어 준다)
@@ -231,7 +232,7 @@ llm-connect/
 | 학습자가 바이브 코딩으로 만든다 | 시작용 저장소에 들어 있다 |
 |---|---|
 | 1~4장의 코드 모두 | `CLAUDE.md`, 권한 규칙, `questions.md` |
-| `adapters/`, `app.py`, `compare.py` | `tests/`: AI가 만든 어댑터를 **AI가 만들지 않은 기준**으로 확인한다 |
+| `adapters/`, `app.py`, `compare.py` | `tests/`: AI가 만든 어댑터를 **따로 준비한 기준**으로 확인한다 |
 | `config.yaml`, `triage.py` | `step1_api/other/`: 부르지 않는 API의 견본. 읽고 비교하는 자료다 |
 
 실습이 밀린 학습자를 위해 장마다 완성본도 준비해 둔다. 완성본을 받았다면 Claude Code에 설명을 요청해 읽고, 다음 장으로 넘어간다.
@@ -604,8 +605,8 @@ step1_api/sdk.py와 step3_server/client.py를 비교해서 다른 점만 표로 
 
 | 시간 | 내용 |
 |---|---|
-| 15분 | 개념: 어댑터(나라마다 다른 콘센트와 여행용 플러그), 공통 약속의 쓸모 |
-| 35분 | 실습: 공통 약속 읽기 → 공급자 어댑터(1단계의 API) → OpenAI 호환 어댑터(추론 서버) → 나누어 준 테스트로 확인 |
+| 15분 | 개념: 어댑터(나라마다 다른 콘센트와 여행용 플러그), 공통 약속 읽기 |
+| 35분 | 실습: 이름 옮기기 표 채우기 → 공급자 어댑터(1단계의 API) → OpenAI 호환 어댑터(추론 서버) → 나누어 준 테스트로 확인 → 실제로 나가는 요청 열어 보기 |
 | 15분 | 실습: 답장 초안 앱 `app.py` 만들기 → `.env`만 고쳐 모델 바꿔 보기 |
 | 25분 | 실습: 같은 약속을 LiteLLM SDK로 다시 만들기, 얻은 것과 잃은 것 적기 |
 | 10분 | 말로 설명하기, `docs/connections.md` 채우기 |
@@ -617,9 +618,11 @@ step1_api/sdk.py와 step3_server/client.py를 비교해서 다른 점만 표로 
 class Reply:
     text: str            # 답
     stop: str            # 멈춘 까닭: "done"(끝까지 함) / "cut"(잘림) / "other"(그 밖)
-    input_tokens: int    # 입력 토큰
-    output_tokens: int   # 출력 토큰
+    input_tokens: int    # 입력 토큰. 서버가 알려 주지 않으면 0
+    output_tokens: int   # 출력 토큰. 서버가 알려 주지 않으면 0
     model: str           # 실제로 답한 모델
+
+class AskError(Exception): ...   # 답을 받지 못했다. 사람이 읽을 안내를 담는다
 
 def ask(question: str, *, system: str, max_tokens: int) -> Reply: ...
 ```
@@ -636,35 +639,75 @@ def ask(question: str, *, system: str, max_tokens: int) -> Reply: ...
 **실습 프롬프트 예시**
 ```
 공급자가 달라도 같은 모양으로 쓰는 adapters/ 폴더를 만들고 싶어. 코드는 쓰지 말고 계획부터 보여 줘.
-- 아래 Reply와 ask()가 약속이야. 이름과 뜻을 바꾸지 마. (위의 약속 붙여넣기)
-- provider.py는 step1_api/sdk.py를, openai_compat.py는 step3_server/client.py를 바탕으로 해 줘.
-- API마다 다른 이름을 Reply의 어느 칸으로 옮기는지 표로 먼저 보여 줘.
-- 어느 모델을 쓸지는 .env의 이름으로 고르게 해 줘. tests/는 고치지 마. 만든 뒤에 uv run pytest로 확인해 줘.
+- 아래가 공통 약속이야. 이름과 뜻을 바꾸지 마. (위의 약속 붙여넣기)
+- 파일은 네 개야.
+  common.py: Reply, AskError, .env를 읽는 함수, 실패를 나누는 함수
+  provider.py: 외부 API. step1_api/sdk.py를 바탕으로 한다
+  openai_compat.py: 추론 서버. step3_server/client.py를 바탕으로 한다
+  __init__.py: 앱이 쓰는 ask(). .env의 LLM_ADAPTER에 적힌 이름(provider, openai_compat)의 파일로 넘겨 준다. 비어 있거나 모르는 이름이면 AskError로 알려 준다. Reply와 AskError도 여기서 가져갈 수 있게 한다
+- provider.py와 openai_compat.py에도 똑같은 모양의 ask()가 있어야 해.
+- API마다 다른 이름을 Reply의 어느 칸으로 옮기는지 표로 보여 줘. 멈춘 까닭은 어떤 값이 done, cut, other가 되는지 공식 문서에서 확인해 모두 적어 줘. 길이가 모자라 끝난 것은 모두 cut, 모르는 값은 other야.
+- tests/를 읽고 무엇을 확인하는지 한 줄씩 알려 줘. tests/, step1_api/, step3_server/는 고치지 마.
+```
+```
+계획대로 common.py, provider.py, __init__.py를 만들어 줘. openai_compat.py는 다음에 만들 거야.
+- 먼저 uv.lock에서 [anthropic / openai]의 버전을 확인하고 문서를 읽어 줘: [https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons / https://developers.openai.com/api/reference/resources/responses/methods/create] (문서가 길어 끝까지 읽지 못하면 설치된 SDK의 타입 정의에서 확인해 줘)
+- 키와 모델 이름은 .env의 [ANTHROPIC_API_KEY, CLAUDE_MODEL / OPENAI_API_KEY, OPENAI_MODEL]에서 dotenv_values로 읽어 줘. ask()를 부를 때마다 새로 읽어 줘. 그래야 앱을 끄지 않고 바꿀 수 있어. 비어 있으면 보내기 전에 AskError로 알려 줘.
+- 터미널에 ANTHROPIC_BASE_URL, ANTHROPIC_API_BASE, ANTHROPIC_CUSTOM_HEADERS, OPENAI_BASE_URL, OPENAI_API_BASE, OPENAI_CUSTOM_HEADERS 가운데 하나라도 있으면 값은 보여 주지 말고 보내기 전에 AskError로 멈춰 줘. 이 검사는 common.py에 두고 모든 어댑터가 거치게 해 줘.
+- 시간 제한 30초와 재시도 1번은 SDK의 설정으로 넣어 줘. 따로 반복문을 만들지 마.
+- 실패는 step1_api/sdk.py처럼 [연결 안 됨], [잠시 뒤에 다시], [내가 확인할 것]으로 나누어 AskError에 담아 줘. 앱이 꺼지지 않게 SystemExit는 쓰지 마.
+- 안내에는 상태 코드와 네가 정한 한국어 안내만 넣어 줘. 401이면 키를, 404면 모델 이름과 주소를 확인하라는 식이야. 서버가 보낸 설명(message, api_message, str(error))은 넣지 마. 그 안에 키가 섞여 있을 수 있어.
+- 만든 뒤 uv run pytest로 확인하고 결과를 그대로 알려 줘. 실패하면 tests/가 아니라 adapters/를 고쳐 줘. 진짜 API는 부르지 마.
+```
+```
+이어서 adapters/openai_compat.py를 만들어 줘.
+- common.py의 것을 가져다 쓰고, 주소와 모델 이름은 .env의 LOCAL_BASE_URL, LOCAL_MODEL에서 읽어 줘. 비어 있으면 보내기 전에 AskError로 알려 줘.
+- 키는 .env의 LOCAL_API_KEY에서 읽고, 없으면 "local"을 넣어 줘. 다른 키는 쓰지 마. 이 때문에 필요하면 common.py를 고쳐도 돼.
+- 시간 제한은 300초, 재시도는 0번, 생각하기는 reasoning_effort="none"으로 꺼 줘.
+- 토큰 수를 알려 주지 않는 서버면 0을 담아 줘.
+- 연결이 안 되거나 시간이 넘으면 추론 서버를 켰는지 확인하라는 말과 보낸 곳을 안내에 넣어 줘. 보낸 곳은 호스트, 포트, 경로만 적어 줘. 주소에 비밀번호나 키가 들어 있을 수 있어.
+- 서버가 거절하면 provider.py처럼 상태 코드와 정해 둔 안내만 보여 줘.
+- 만든 뒤 uv run pytest로 확인하고 결과를 그대로 알려 줘. tests/와 provider.py는 고치지 마. 진짜 서버는 부르지 마.
 ```
 ```
 고객 문의를 붙여 넣으면 답장 초안을 보여 주는 app.py를 Streamlit으로 만들어 줘. 가장 단순한 화면이면 돼.
-- 모델은 adapters/의 ask()로만 불러 줘. app.py에 공급자 이름, 주소, 키가 나오면 안 돼.
-- 답, 실제로 답한 모델, 토큰, 걸린 시간을 보여 줘. 답이 잘렸으면 잘렸다고 알려 줘.
-- 내 컴퓨터에서만 열리게 127.0.0.1로 실행하는 방법을 알려 줘.
+- 모델은 adapters의 ask()로만 불러 줘. app.py에 공급자 이름, 주소, 키가 나오면 안 돼.
+- 역할은 questions.md의 "상담원의 역할"을 읽어서 쓰고, max_tokens는 1000으로 해 줘.
+- 단추를 눌렀을 때만 한 번 보내 줘. 문의가 비어 있으면 보내지 마.
+- 답, 실제로 답한 모델, 입력·출력 토큰, 걸린 시간을 보여 줘. 토큰이 0이면 "미제공"이라고 적어 줘.
+- stop이 cut이면 답이 잘렸다고, other이거나 답이 비어 있으면 제대로 끝나지 않았다고 알려 줘. AskError는 화면에 안내로 보여 줘.
+- .streamlit/config.toml도 만들어 줘. 내 컴퓨터에서만 열리게 address를 127.0.0.1로, 사용 통계를 보내지 않게 gatherUsageStats를 false로 해 줘.
+- 만든 뒤 uv run pytest로 확인해 줘. 앱은 실행하지 마. 실행은 내가 터미널에서 할게.
 ```
 ```
 같은 ask() 약속을 LiteLLM SDK로 지키는 adapters/via_litellm.py를 만들어 줘.
-- 문서: https://docs.litellm.ai/docs/
-- 내가 만든 어댑터 두 개와 비교해서 줄 수, 설치된 패키지 수, 다룰 수 있는 공급자를 표로 보여 줘.
-- 앱의 코드는 한 줄도 고치지 마.
+- 먼저 uv.lock에서 litellm의 버전을 확인하고 문서를 읽어 줘: https://docs.litellm.ai/docs/ , https://docs.litellm.ai/docs/providers/openai_compatible
+- litellm을 가져오기 전에 os.environ으로 LITELLM_MODE는 "PRODUCTION", LITELLM_OFFLINE_MODE는 "true"로 정해 줘. 가져올 때 .env의 키를 환경 변수로 올리거나 인터넷에서 가격표를 받아 오지 않게 하려는 거야.
+- 모델은 .env의 LITELLM_MODEL에서 읽어 줘. LITELLM_BASE_URL이 있으면 그 주소의 추론 서버로 보내 줘. 이때 모델 이름은 openai/로 시작해야 해. 아니면 AskError로 알려 줘. 키는 "local", 시간 제한 300초, 재시도(max_retries) 0번, reasoning_effort="none"이야.
+- LITELLM_BASE_URL이 없으면 외부 API야. 모델 이름의 앞부분으로 키를 골라 줘. anthropic/이면 ANTHROPIC_API_KEY, openai/이면 OPENAI_API_KEY야. 시간 제한 30초, 재시도(max_retries) 1번이야. 키는 completion()에 직접 넘겨 줘.
+- 모델 이름에 /가 없으면 앞부분을 적으라고 AskError로 알려 줘.
+- LiteLLM의 오류는 openai.APIError로 모두 잡아 AskError로 바꿔 줘. openai/ 길에서는 529 같은 상태 코드가 APIStatusError로 오지 않아. 안내는 provider.py처럼 상태 코드와 정해 둔 말로만 하고, str(error)는 넣지 마. litellm.suppress_debug_info는 True로 해서 안내 글이 화면에 섞이지 않게 해 줘.
+- common.py의 것을 가져다 쓰고, __init__.py에서 고를 수 있는 이름에 via_litellm을 더해 줘. app.py, provider.py, openai_compat.py, tests/는 고치지 마.
+- 만든 뒤 uv run pytest로 확인하고 결과를 그대로 알려 줘. 진짜 API와 서버는 부르지 마.
 ```
+
+앱이 쓸 길은 `.env`의 `LLM_ADAPTER`로 고른다: `provider`, `openai_compat`, `via_litellm`.
 
 **무엇을 고를까**
 
 | | 직접 만든 어댑터 | LiteLLM SDK |
 |---|---|---|
-| 좋은 점 | 속이 다 보이고 짧다. 필요한 것만 담는다 | 많은 공급자를 이미 지원한다. 비용 계산과 오류 정리를 해 준다 |
-| 아쉬운 점 | 공급자가 늘 때마다 내가 만든다 | 딸려 오는 패키지가 많고, 새 기능은 늦게 될 수 있다 |
+| 좋은 점 | 속이 다 보인다. 필요한 것만 담는다 | 많은 공급자를 이미 지원한다. 비용 계산과 오류 정리를 해 준다 |
+| 아쉬운 점 | 공급자가 늘 때마다 내가 만든다 | 딸려 오는 패키지가 많고(유형 2에서 58개), 숨은 동작이 있고, 새 기능은 늦게 될 수 있다 |
 | 어울리는 때 | 공급자가 두세 곳 | 공급자가 많거나 자주 바뀔 때 |
 
 **핵심 포인트**
 - **추상화에는 값이 있다.** 모두에게 공통인 것만 남기므로 한 공급자만의 좋은 기능은 쓰기 어려워진다.
 - 바꿔 끼울 수 있다고 같은 답이 나오는 것은 아니다. 모델을 바꾸면 `questions.md`의 질문으로 다시 확인한다.
+- **서버가 보낸 오류 설명을 앱에 그대로 보이지 않는다.** 설명 속에 키가 섞여 있을 수 있다. 상태 코드와 직접 정한 안내만 보여 준다.
+- **앱은 내 컴퓨터에서만 연다.** Streamlit은 따로 정하지 않으면 같은 네트워크의 다른 컴퓨터에서도 열린다. `.streamlit/config.toml`에 `127.0.0.1`을 적는다.
+- **라이브러리의 숨은 동작을 확인한다.** `litellm` 1.116.0은 가져오기만 해도 `.env`의 키를 환경 변수로 올리고 가격표를 인터넷에서 받아 온다. `LITELLM_MODE=PRODUCTION`과 `LITELLM_OFFLINE_MODE=true`로 끈다. 재시도를 똑같이 1번으로 정해도 Anthropic으로는 다시 보내지 않았고 OpenAI로는 한 번 더 보냈다. 처음 보는 종료 사유를 "끝까지 함"으로 바꾸기도 했다.
+- **테스트를 고쳐서 통과시키지 않는다.** 나누어 준 `tests/`는 코드를 만든 AI에게 맡기지 않고 따로 준비한 기준이다. 가짜 서버를 쓰므로 키도 요금도 들지 않는다.
 - 키를 다루는 패키지는 버전을 고정한다. LiteLLM은 2026년 3월에 악성 코드가 든 버전(1.82.7, 1.82.8)이 PyPI에 잠깐 올라온 적이 있다([공식 안내](https://docs.litellm.ai/blog/security-update-march-2026)). `uv.lock`을 커밋하고, 강사가 확인한 버전을 쓴다.
 
 **말로 설명하기**: ① 공급자를 바꿀 때 고치는 줄 수는 2장과 비교해 어떻게 달라졌는가 ② 추상화하면서 쓰기 어려워진 기능은 무엇인가
@@ -687,7 +730,7 @@ def ask(question: str, *, system: str, max_tokens: int) -> Reply: ...
 | 시간 | 내용 |
 |---|---|
 | 15분 | 개념: 통합 API 서비스(남이 운영)와 게이트웨이(내가 운영) |
-| 25분 | 실습: OpenRouter — 5장의 OpenAI 호환 어댑터에 주소만 바꿔 연결하기 → 계정이 없는 회사의 모델도 불러 보기 |
+| 25분 | 실습: OpenRouter — 앱 코드는 그대로 두고 5장의 OpenAI 호환 어댑터가 읽는 주소·모델·키를 한 묶음으로 바꿔 연결하기 → 계정이 없는 회사의 모델도 불러 보기 |
 | 40분 | 실습: LiteLLM Proxy — `config.yaml`을 만들어 내 게이트웨이 띄우기 → `app.py` 연결하기 → Ollama를 꺼서 장애 전환 확인하기 |
 | 10분 | 강사 시연: 팀마다 가상 키와 예산을 나누어 주고, 쓴 만큼 보기 |
 | 10분 | 말로 설명하기, `docs/connections.md` 채우기 |
@@ -739,7 +782,7 @@ uvx --python 3.12 --env-file .env --from 'litellm[proxy]==1.116.0' litellm --con
 ```
 이 한 줄은 PowerShell과 zsh에서 똑같이 쓴다. 키는 `.env`에서만 읽고, 게이트웨이는 내 컴퓨터에서만 열린다. 버전은 강사가 확인한 것으로 바꾼다.
 
-앱은 `.env`의 주소를 `http://localhost:4000/v1`로, 모델 이름을 `haru-main`으로 바꾸기만 한다. `app.py`는 한 줄도 고치지 않는다. **이제 앱은 진짜 모델의 이름도, 공급자의 키도 모른다.**
+앱은 `.env`의 주소(`LOCAL_BASE_URL`)를 `http://localhost:4000/v1`로, 모델 이름(`LOCAL_MODEL`)을 `haru-main`으로 바꾸고, 게이트웨이의 키를 `LOCAL_API_KEY`에 적기만 한다. `LLM_ADAPTER`는 `openai_compat`이다. `app.py`는 한 줄도 고치지 않는다. **이제 앱은 진짜 모델의 이름도, 공급자의 키도 모른다.**
 
 **일부러 고장 내기**
 
@@ -842,7 +885,7 @@ LangChain이 실제로 보낸 요청을 보고 싶어. 받은 요청의 본문�
 
 | 시간 | 내용 |
 |---|---|
-| 25분 | 따라잡기: 밀린 실습 마치기. 모두 마쳤으면 선택 과제 하나 하기 |
+| 25분 | 따라잡기: 밀린 실습 마치기(5장을 단축했다면 LiteLLM의 시간 재기). 모두 마쳤으면 선택 과제 하나 하기 |
 | 35분 | 종합 실습: `compare.py`를 만들어 같은 질문을 여러 길로 보내기 → `docs/connections.md` 완성하기 |
 | 15분 | 방법 고르기: 상황 다섯 가지에 알맞은 방법을 짝과 함께 고르기 |
 | 15분 | 말로 설명하기: 몇 팀이 고른 방법과 까닭 발표 |
@@ -1001,7 +1044,7 @@ flowchart TD
 **강사**
 - [ ] 수업에서 쓸 API를 **Anthropic과 OpenAI 가운데 하나로 정해** 미리 알리기. 시작용 저장소의 `.env` 견본, `step1_api/other/`(쓰지 않는 API의 견본 코드와 저장된 응답), 6장의 예비 모델을 그 판에 맞추기
 - [ ] **두 유형의 노트북에서 1~8장을 모두 미리 해 보고 장마다 걸린 시간 재기.** 이 문서의 시간 배분은 계획이지 재어 본 값이 아니다. 특히 유형 1에서 3장의 토큰당 시간과 4장 `gemma4:e2b`의 첫 답까지 걸리는 시간을 재고, 너무 느리면 강사의 서버로 돌릴 실습을 정한다. 유형 1의 CPU가 AVX2를 지원하는지(LM Studio의 [요건](https://lmstudio.ai/docs/app/system-requirements))와 LM Studio에 모델이 실제로 올라가는지도 본다
-- [ ] 시작용 저장소: `CLAUDE.md`, 권한 규칙, `questions.md`, `uv.lock`, 나누어 줄 `tests/`, 밀린 학습자를 위한 장마다의 완성본. 패키지를 모두 설치하면 1.5GB쯤이다(유형 2에서 잰 값). `uv.lock`은 두 유형이 함께 쓴다
+- [ ] 시작용 저장소: `CLAUDE.md`, 권한 규칙, `questions.md`, `uv.lock`, 나누어 줄 `tests/`([5장 8절](ch05.md#8-시작용-저장소가-없을-때)에 내용이 있다. 두 판이 같은 파일을 쓴다), 밀린 학습자를 위한 장마다의 완성본. 패키지를 모두 설치하면 1.5GB쯤이다(유형 2에서 잰 값). `uv.lock`은 두 유형이 함께 쓴다
 - [ ] 느린 노트북을 도울 강사의 Ollama 한 대. `OLLAMA_HOST`로 교실 네트워크에 연다. 학습자에게 줄 주소와 모델 이름을 한 쌍으로 적어 둔다. `OLLAMA_HOST`는 강사의 컴퓨터에서만 정하고 학습자의 터미널에는 등록하지 않는다. 키를 확인하지 않는 서버이므로 수업이 끝나면 닫는다
 - [ ] LM Studio를 짝의 컴퓨터에서 할 학습자를 위한 키 없는 실습 폴더([4장 8절](ch04.md#8-시작용-저장소가-없을-때)). 짝의 `.env`에는 진짜 키가 있으므로 열게 하지 않는다
 - [ ] 프록시를 쓰는 교실이라면 `localhost`로 보낸 요청이 프록시를 거치지 않는지 11434와 1234 포트 모두 확인([4장의 "시작하기 전에"](ch04.md#시작하기-전에) 6번). 강사의 서버를 쓴다면 그 주소도 따로 확인한다. 프록시 주소는 출력하거나 공유하지 않는다
@@ -1012,7 +1055,7 @@ flowchart TD
 
 ### E. 운영 시 유의 사항
 
-- **바뀌는 정보**: 모델 이름, 명령, 기본 포트, 지원 환경은 2027년 1월 1일에 공식 문서로 확인했다. 확인할 때의 버전은 `transformers` 5.27.1, `torch` 2.16.0, `llama.cpp` 1.3.0(3장은 Homebrew의 1.2.0과 winget의 b9994로 확인), `litellm` 1.116.0, `langchain` 1.7.1, `openai` 3.77.0, `anthropic` 2.25.0, Ollama 0.40.26, LM Studio 0.4.32(4장은 그 본체인 `llmster` 0.1.6으로 확인)다. 수업하는 날의 공식 문서를 기준으로 삼는다.
+- **바뀌는 정보**: 모델 이름, 명령, 기본 포트, 지원 환경은 2027년 1월 1일에 공식 문서로 확인했다. 확인할 때의 버전은 `transformers` 5.27.1, `torch` 2.16.0, `llama.cpp` 1.3.0(3장은 Homebrew의 1.2.0과 winget의 b9994로 확인), `litellm` 1.116.0, `langchain` 1.7.1, `openai` 3.77.0, `anthropic` 2.25.0, `streamlit` 1.69.0, `pytest` 9.2.0, Ollama 0.40.26, LM Studio 0.4.32(4장은 그 본체인 `llmster` 0.1.6으로 확인)다. 수업하는 날의 공식 문서를 기준으로 삼는다.
 - **시간이 모자랄 때**: 앞 장이 밀리면 8장의 따라잡기 25분으로 흡수한다. 그래도 모자라면 2장의 오류 처리, 3장의 4비트 비교, 7장의 요청 열어 보기부터 줄인다. 모든 방법을 한 번씩 해 보는 것이 목표이므로 **방법 하나를 통째로 빼지는 않는다.**
 - **직접 실행을 선택 학습으로 돌리기**: 응용 서비스 개발에 집중하는 반이라면 3장을 강사 시연 30분으로 줄이고, 남은 시간을 5장과 6장에 나누어 쓴다. 이때도 "다음 토큰 후보 보기"와 "직접 실행의 불편"은 시연에 넣는다.
 - **바이브 코딩의 차이**: 같은 요청에도 학습자마다 코드가 다르게 나온다. 완성 코드와 맞춰 보지 않고, 동작과 테스트와 말로 설명하기로 확인한다. 15분 넘게 막히면 완성본을 주고 다음으로 넘어간다.
