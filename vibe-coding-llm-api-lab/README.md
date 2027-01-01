@@ -511,6 +511,8 @@ chat_app.py의 답이 글자가 흐르듯 나오게 바꿔 줘. llm/sdk.py에 st
 
 #### 9장. 함수 호출 I: 모델이 내 함수를 부르게 하기 (2시간)
 
+📘 학습 교재: [ch09.md](ch09.md)
+
 **학습 목표**
 - **모델은 함수를 실행하지 않고 "불러 달라"고 요청할 뿐이며, 실행은 내 코드가 한다**는 것을 설명할 수 있다.
 - 주문 데이터베이스를 조회하는 함수를 모델에 연결할 수 있다.
@@ -905,6 +907,7 @@ questions.md의 질문 10개를 상담 도우미에 하나씩 보내고, 질문�
 | 보낸 요청 보기 실험, 프레임워크 테스트, 네 가지 길 비교 도구 | 6장 | [6장 교재](ch06.md)의 `try_framework.py`, `tests/test_framework.py`, `compare.py`를 파일로 만들어 나누어 준다. 시간이 모자라면 `llm/framework.py`도 나누어 준다 |
 | 기억 실험, 대화 함수와 챗봇 화면 테스트 | 7장 | [7장 교재](ch07.md)의 `try_memory.py`, `tests/test_chat.py`, `tests/test_chat_app.py`, `tests/test_recent.py`를 파일로 만들어 나누어 준다. 시간이 모자라면 `chat_app.py`도 나누어 준다 |
 | 조각 보기 실험, 조각으로 받는 함수와 챗봇 화면 테스트 | 8장 | [8장 교재](ch08.md)의 `try_pieces.py`, `tests/conftest.py`, `tests/test_stream.py`, 새 `tests/test_chat_app.py`를 파일로 만들어 나누어 준다. `test_chat_app.py`는 7장의 것과 이름이 같으므로 8장에서 바꾸어 넣게 한다. 시간이 모자라면 `chat_app.py`도 나누어 준다 |
+| 역할극 카드, 왕복 보기 실험, 데이터베이스를 만드는 도구, 함수와 챗봇 화면 테스트 | 9장 | [9장 교재](ch09.md)의 1-1절 카드를 인쇄하고, `try_tool.py`, `make_db.py`, 새 `tests/conftest.py`, `tests/test_tools.py`, `tests/test_tool_turn.py`, 새 `tests/test_chat_app.py`를 파일로 만들어 나누어 준다. `conftest.py`와 `test_chat_app.py`는 8장의 것과 이름이 같으므로 9장에서 바꾸어 넣게 한다. 시간이 모자라면 `counselor.py`와 `chat_app.py`도 나누어 준다 |
 | 하루마켓 주문 데이터베이스 | 9~11장 | [`shop.sql`](../llm-api-lab/ch01/data/shop.sql) (이 데이터의 "오늘"은 2026-12-09) |
 | 영수증, 파손 사진 | 11장 | [`images`](../llm-api-lab/ch01/data/images), [`images`(연습용)](../llm-api-lab/ch07/data/images) |
 | 보증서 PDF | 12장 | [`docs`](../llm-api-lab/ch07/data/docs) |
