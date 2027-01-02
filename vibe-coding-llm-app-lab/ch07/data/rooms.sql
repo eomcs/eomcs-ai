@@ -18,7 +18,7 @@ CREATE TABLE bookings (
     booking_id  INTEGER PRIMARY KEY,
     room_id     TEXT NOT NULL REFERENCES rooms (room_id),
     member_id   TEXT NOT NULL REFERENCES members (member_id),
-    day         TEXT NOT NULL,                -- YYYY-MM-DD
+    day         TEXT NOT NULL CHECK (day IS date(day)),          -- 2027-03-03처럼 YYYY-MM-DD만 받는다
     hour        INTEGER NOT NULL CHECK (hour BETWEEN 9 AND 17),  -- 시작하는 시각. 9는 9시~10시
     UNIQUE (room_id, day, hour)               -- 같은 방, 같은 시각에는 한 건뿐이다
 );
