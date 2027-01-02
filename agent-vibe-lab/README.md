@@ -556,4 +556,4 @@ llm-api-lab/
 - **몸으로 하는 활동** — 모델 자리에 앉기(3장), 상태 그림 바꿔 보기(5장), 쪽지로 넘기기(11장)는 설명 시간을 줄여서라도 한다. 코드를 쓰지 않는 과정에서 설계를 손으로 해 보는 시간이다.
 - **프로세스와 서버** — 가짜 택배사와 MCP 서버를 띄운 채 수업이 끝나지 않게 끄는 명령을 함께 제공한다. AI가 다른 프로그램을 끄지 않도록 스스로 띄운 것만 끄게 한다.
 - **MCP 서버 연결** — 코딩 도구에 붙이는 것은 직접 만든 서버와 강사가 확인한 서버뿐이다. 9장이 끝나면 `/mcp`에서 남은 연결을 확인하고 뗀다.
-- **수업 전 확인** — LangChain·LangGraph·MCP SDK의 현재 버전과 이전 안내, Anthropic API의 베타 기능, Claude Code의 [권한 설정](https://code.claude.com/docs/en/permissions)과 [MCP 연결](https://code.claude.com/docs/en/mcp)을 공식 문서에서 다시 확인하고, 더한 권한 규칙이 실습 컴퓨터에서 실제로 막고 묻는지 시험한다.
+- **수업 전 확인** — LangChain·LangGraph·MCP SDK의 현재 버전과 이전 안내, Claude API의 베타 기능, Claude Code의 [권한 설정](https://code.claude.com/docs/en/permissions)과 [MCP 연결](https://code.claude.com/docs/en/mcp)을 공식 문서에서 다시 확인하고, 더한 권한 규칙이 실습 컴퓨터에서 실제로 막고 묻는지 시험한다.

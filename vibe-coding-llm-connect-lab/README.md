@@ -96,9 +96,9 @@
 
 ### 수업에서 쓸 API: 둘 중 하나
 
-1단계의 교재는 **Anthropic API 판**과 **OpenAI API 판** 두 가지로 준비한다. **수업에서는 그중 하나만 쓴다.** 강사가 수업 전에 정해서 알리고, 학습자는 그 API의 계정과 키만 준비한다. 2027년 1월 1일 현재 1장과 2장의 Anthropic API 판만 나와 있고, OpenAI API 판은 준비하고 있다. 3장과 4장은 필수 실습에서 두 API를 부르지 않으므로 교재 하나를 두 판이 함께 쓴다. 4장의 1단계 코드와 비교하는 부분에는 두 API의 예제를 나란히 실었다. 5장도 교재 하나를 함께 쓰고, 판마다 다른 공급자 어댑터에만 두 API의 예제를 나란히 실었다. 6장도 마찬가지로 OpenRouter로 처음 부를 모델과 게이트웨이의 예비 모델에만 두 API의 예제를 나란히 실었다. 7장은 게이트웨이가 공급자에게 보내는 요청과, 공급자를 바로 부르는 선택 과제에만 두 API의 예제를 나란히 실었다. 8장은 외부 API와 OpenRouter로 보내는 부분과 선택 과제 하나에만 두 API의 예제를 나란히 실었다.
+1단계의 교재는 **Claude API 판**과 **OpenAI API 판** 두 가지로 준비한다. **수업에서는 그중 하나만 쓴다.** 강사가 수업 전에 정해서 알리고, 학습자는 그 API의 계정과 키만 준비한다. 2027년 1월 1일 현재 1장과 2장의 Claude API 판만 나와 있고, OpenAI API 판은 준비하고 있다. 3장과 4장은 필수 실습에서 두 API를 부르지 않으므로 교재 하나를 두 판이 함께 쓴다. 4장의 1단계 코드와 비교하는 부분에는 두 API의 예제를 나란히 실었다. 5장도 교재 하나를 함께 쓰고, 판마다 다른 공급자 어댑터에만 두 API의 예제를 나란히 실었다. 6장도 마찬가지로 OpenRouter로 처음 부를 모델과 게이트웨이의 예비 모델에만 두 API의 예제를 나란히 실었다. 7장은 게이트웨이가 공급자에게 보내는 요청과, 공급자를 바로 부르는 선택 과제에만 두 API의 예제를 나란히 실었다. 8장은 외부 API와 OpenRouter로 보내는 부분과 선택 과제 하나에만 두 API의 예제를 나란히 실었다.
 
-| | Anthropic API 판 | OpenAI API 판 |
+| | Claude API 판 | OpenAI API 판 |
 |---|---|---|
 | 요청 형식 | Messages API | Responses API |
 | 공식 SDK | `anthropic` | `openai` |
@@ -106,7 +106,7 @@
 | 실습에 쓰는 작은 모델 | `claude-haiku-5-5` | `gpt-6-luna` |
 | 달라지는 곳 | 1·2장의 실습, 5장의 공급자 어댑터, 6장의 예비 모델 | 같다 |
 
-- **LLM 활용 과정을 이어서 듣는 반이라면 Anthropic API 판을 권한다.** 그 과정의 교재가 Claude API를 쓰므로 여기서 익힌 SDK와 요청 형식을 그대로 쓸 수 있다.
+- **LLM 활용 과정을 이어서 듣는 반이라면 Claude API 판을 권한다.** 그 과정의 교재가 Claude API를 쓰므로 여기서 익힌 SDK와 요청 형식을 그대로 쓸 수 있다.
 - 쓰지 않는 API는 교재가 주는 **견본 코드와 저장된 응답**으로 읽고 비교한다. 부르지 않으므로 계정도 요금도 필요 없다.
 - 3장부터는 두 판의 실습이 거의 같다. 어느 쪽으로 배워도 같은 결과물에 닿는다.
 - 어느 판을 쓰든 Claude Code는 똑같이 쓴다. Claude Code는 코드를 만드는 도구이고, 여기서 고르는 것은 **내 앱이 부르는** API다.
@@ -280,7 +280,7 @@ llm-connect/
 
 **실습 프롬프트 예시** (수업에서 쓰는 API의 것만 쓴다)
 
-Anthropic API 판
+Claude API 판
 ```
 Claude의 Messages API를 SDK 없이 requests로 직접 부르는 step1_api/rest.py를 만들어 줘.
 - 먼저 uv.lock에서 requests와 python-dotenv의 버전을 확인해 줘.
@@ -575,7 +575,7 @@ step1_api/sdk.py와 step3_server/client.py를 비교해서 다른 점만 표로 
 ```
 
 **핵심 포인트**
-- **`openai` 패키지를 쓰지만 OpenAI로 가지 않는다.** 주소를 내 컴퓨터로 바꾸었기 때문이다. 그래서 Anthropic API 판으로 배우는 반도 OpenAI 계정이 필요 없다.
+- **`openai` 패키지를 쓰지만 OpenAI로 가지 않는다.** 주소를 내 컴퓨터로 바꾸었기 때문이다. 그래서 Claude API 판으로 배우는 반도 OpenAI 계정이 필요 없다.
 - 여기서 쓰는 **Chat Completions**는 OpenAI의 예전부터 쓰던 형식이다. 추론 서버와 게이트웨이가 가장 널리 지원해서 사실상의 공통어가 되었다. 1·2장의 형식과 다르므로, 이제 내 코드에는 **두 가지 모양**이 있다.
 - **"호환"은 모든 기능이 된다는 뜻이 아니다.** 공식 문서에서 지원하는 항목을 확인한다.
 - **한 번에 읽는 길이를 확인한다.** Ollama의 기본값은 그래픽 메모리가 24GB보다 작으면 4천 토큰이다. 두 유형 모두 여기에 해당한다. `ollama ps`의 `CONTEXT`로 본다. 넘치는 글을 어떻게 다루는지는 모델마다 달랐다. 모두 읽기도 하고, 400 오류를 내기도 하고, **오류 없이 앞부분을 빼기도** 한다. 응답의 입력 토큰 수로 확인한다.
@@ -1067,7 +1067,7 @@ flowchart TD
 
 | 구분 | Anthropic Messages API | OpenAI Responses API | OpenAI 호환(Chat Completions) |
 |---|---|---|---|
-| 이 과정에서 쓰는 곳 | 1단계(Anthropic API 판) | 1단계(OpenAI API 판) | 3단계부터 모두 |
+| 이 과정에서 쓰는 곳 | 1단계(Claude API 판) | 1단계(OpenAI API 판) | 3단계부터 모두 |
 | 지원하는 곳 | Anthropic. Ollama와 LM Studio도 호환 주소를 제공한다 | OpenAI. Ollama와 LM Studio도 호환 주소를 제공한다 | OpenAI, OpenRouter, Ollama, LM Studio, LiteLLM Proxy 등 |
 | 주소의 끝 | `/v1/messages` | `/v1/responses` | `/v1/chat/completions` |
 | 질문을 넣는 곳 | `messages` | `input` | `messages` |
